@@ -1,10 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { createChallenge } from "altcha-lib/v1";
 
-for (const mobile of [false, true]) test(`inline ALTCHA login and mail continuation (${mobile ? "mobile" : "desktop"})`, async ({page}) => {
+for (const mobile of [false, true]) test.describe(`ALTCHA ${mobile ? "mobile touch" : "desktop"}`, () => {
+ test.use({viewport:mobile?{width:390,height:844}:{width:1280,height:900},isMobile:mobile,hasTouch:mobile});
+ test('inline login and new-device mail continuation preserve input focus', async ({page}) => {
  page.setDefaultTimeout(12000);
- if(mobile) await page.setViewportSize({width:390,height:844});
+ const activate=(input:Locator)=>mobile?input.tap():input.click();
+ const type=async(input:Locator,value:string)=>{await activate(input);await expect(input).toBeFocused();await page.keyboard.type(value);await expect(input).toBeFocused();await expect(input).toHaveValue(value);};
  await page.addInitScript(()=>{document.cookie="lorana_tutorial_prompt_seen=1; Path=/; Max-Age=315360000";});
+ await page.route("**/api/editor/config",route=>route.fulfill({json:{defaultMode:"story",storyModeEnabled:true,siteTitle:"Lorana Tales",showSiteTitle:true,logoUrl:"",faviconUrl:"",communityNotice:""}}));
  let solves=0, logins=0, sends=0, authenticated=false;
  const user={id:"test",username:"test-user",nickname:"测试用户",email:"test@example.test",mustChangePassword:false};
  await page.route("**/api/account/**", async route=>{
@@ -27,17 +31,18 @@ for (const mobile of [false, true]) test(`inline ALTCHA login and mail continuat
  const form=page.locator(".account-form").first();
  await expect(form.locator(".captcha-inline")).toBeVisible();
  await expect(form.locator(".submit")).toBeDisabled();
- await form.getByLabel("用户名或邮箱",{exact:true}).fill("test-user");
- await form.getByLabel("密码",{exact:true}).fill("not-a-real-password");
- await form.locator("altcha-widget").getByText("I'm not a robot",{exact:true}).click();
+ await type(form.getByLabel("用户名或邮箱",{exact:true}),"test-user");
+ await type(form.getByLabel("密码",{exact:true}),"not-a-real-password");
+ await activate(form.locator("altcha-widget").getByText("I'm not a robot",{exact:true}));
  await expect(form.getByText("人机验证已通过",{exact:true})).toBeVisible();
  await form.locator(".submit").click();
  await expect(form.getByText("新设备邮件验证码",{exact:false})).toBeVisible();
  await form.getByRole("button",{name:"发送验证码",exact:true}).click();
  await expect(form.getByRole("button",{name:/重新发送/})).toBeDisabled();
- await form.locator(".code-field__input").fill("123456");
+ await type(form.locator(".code-field__input"),"123456");
  await form.locator(".submit").click();
  await expect(page.locator(".workspace-nav")).toBeAttached();
  await expect(page.locator(".captcha-overlay")).toHaveCount(0);
  expect(solves).toBe(1);expect(logins).toBe(2);expect(sends).toBe(1);expect(errors).toEqual([]);
+});
 });
