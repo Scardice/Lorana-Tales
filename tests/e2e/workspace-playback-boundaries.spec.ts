@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { serializeStoryScript } from '../../web/src/story/raw-script';
 import { storyFromLogItems } from '../../web/src/story/model';
 import { createStoryPackage, readStoryPackage } from '../../web/src/story/package';
 import { createPerformanceHtml } from '../../web/src/story/standalone-performance';
@@ -48,10 +49,42 @@ test('offline cursor disappears on natural streaming completion',async({page})=>
   const value=fixture('短句光标',2);Object.assign(value.document.settings,{streamEnabled:true,streamTokensPerSecond:4,fixedDelayMs:10000});if(value.document.messages[0].kind==='text')value.document.messages[0].text='完成';await offline(page,value);await expect(page.locator('.cursor')).toHaveCount(1);await expect(page.locator('.cursor')).toHaveCount(0);await expect(page.locator('.message-text')).toHaveText('完成');
 });
 
+test('immediate source return commits valid edits and lets the user keep incomplete text',async({page})=>{
+  await open(page);
+  const story=fixture('修改前',2);
+  await load(page,story);
+  const source=page.getByRole('button',{name:'编辑原始语法'});
+  const code=page.locator('.raw-pane .cm-content');
+  const back=page.locator('.raw-pane button.primary');
+  await source.click();
+  await code.press('Control+a');
+  story.document.title='修改后';
+  await page.keyboard.insertText(serializeStoryScript(story));
+  await back.click();
+  await expect(page.locator('.story-title strong')).toHaveText('修改后');
+  await source.click();
+  await code.press('Control+End');
+  await page.keyboard.insertText('<msg');
+  page.once('dialog',d=>d.dismiss());
+  await back.click();
+  await expect(code).toBeVisible();
+  await expect(code).toContainText('<msg');
+  page.once('dialog',d=>d.accept());
+  await back.click();
+  await expect(code).toBeHidden();
+  await expect(page.locator('.story-title strong')).toHaveText('修改后');
+});
 test('replacing a document resets sender, reply, selection and insertion even for the same document ID',async({page})=>{
   const a=fixture('原文档',2),b=fixture('新文档',2);b.document.id=a.document.id;b.document.characters[1].id='bob';b.document.characters[1].name='贝拉';for(const m of b.document.messages)m.characterId='bob';
   await open(page);await load(page,a);await page.locator('article.story-message').first().getByRole('button',{name:'消息操作'}).click();await page.getByRole('menuitem',{name:'多插'}).click();
-  await page.getByRole('textbox',{name:'请输入文本'}).fill('旧文档尚未发送的内容');await load(page,b);
+  await page.getByRole('textbox',{name:'请输入文本'}).fill('旧文档尚未发送的内容');
+  const prompt=page.waitForEvent('dialog');
+  const importing=page.locator('.story-page > input[type=file]').setInputFiles({name:'test.ssp',buffer:await packed(b),mimeType:'application/octet-stream'});
+  const dialog=await prompt;
+  expect(dialog.message()).toContain('未发送或未提交');
+  await dialog.dismiss();await importing;
+  await expect(page.getByRole('textbox',{name:'请输入文本'})).toHaveText('旧文档尚未发送的内容');
+  page.once('dialog',d=>d.accept());await load(page,b);
   await expect(page.getByRole('textbox',{name:'请输入文本'})).toHaveText('');await expect(page.locator('.composer-batch')).toBeHidden();
   await send(page,'新文档直接发送');await saved(page);const stored=await draft(page);
   expect(stored.document.messages.at(-1).characterId).toBe('bob');expect(stored.document.messages.at(-1).replyToId).toBeUndefined();expect(stored.document.messages).toHaveLength(3);

@@ -17,6 +17,22 @@ const packed=async(value:StoryArchive)=>Buffer.from(await(await createStoryPacka
 async function open(page:Page){await page.addInitScript(()=>{document.cookie='lorana_tutorial_prompt_seen=1; Path=/; Max-Age=31536000';document.cookie='lorana_tutorial_playback_coach_seen=1; Path=/; Max-Age=31536000';});await page.goto('/story',{waitUntil:'networkidle'});}
 async function load(page:Page,value:StoryArchive){await page.locator('.story-page > input[type=file]').setInputFiles({name:'test.ssp',mimeType:'application/vnd.lorana-tales.story+zip',buffer:await packed(value)});await expect(page.locator('.story-title strong')).toHaveText(value.document.title);}
 
+test('professional search keeps a distant message in view through arrangement and back',async({page})=>{
+  await page.setViewportSize({width:1340,height:860});
+  await open(page);
+  await load(page,archive('一万条台词定位检查',10000));
+  await page.getByRole('button',{name:'专业',exact:true}).click();
+  const search=page.getByPlaceholder('输入台词或角色名');
+  await search.fill('第9531条');
+  await search.press('Enter');
+  const target=page.locator('.story-message[data-id="message-9531"]');
+  await expect(target).toBeInViewport();
+  await page.locator('.studio-inspector').getByText('编排',{exact:true}).click();
+  await expect(page.locator('.player-message[data-id="message-9531"]')).toBeInViewport();
+  await page.getByText('← 返回',{exact:true}).click();
+  await expect(target).toBeInViewport();
+});
+
 test('cloud revision binding is discarded when a different or same-ID local SSP replaces the document',async({page})=>{
   const a=archive('云端 A'),b=archive('本地 B'); b.document.id=a.document.id;
   const writes:Array<{method:string;path:string;title:string}>=[];
@@ -75,7 +91,7 @@ test('same resource ID in a replacement archive shows the new image',async({page
 });
 
 test('mobile interaction picker has one collapsible preview and traps keyboard focus',async({page})=>{
-  await page.setViewportSize({width:390,height:844});await open(page);await load(page,archive());await page.getByRole('button',{name:'演出编辑',exact:true}).click();await page.getByRole('banner').getByRole('button',{name:'演出编辑',exact:true}).click();await page.locator('article.player-message').first().click();
+  await page.setViewportSize({width:390,height:844});await open(page);await load(page,archive());await page.getByRole('button',{name:'演出编辑',exact:true}).click();await expect(page.locator('.performance-tools')).toBeVisible();await page.locator('article.player-message').first().click();
   const form=page.locator('.performance-modal').first();await form.getByRole('button',{name:'添加一段'}).click();await expect(page.getByLabel('特效时间轴')).toBeVisible();await form.getByRole('button',{name:'选择特效'}).click();
   const modal=page.locator('.effect-selection-modal');await modal.getByRole('button',{name:'互动特效',exact:true}).click();await expect(modal.locator('.effect-preview')).toHaveCount(0);await expect(modal.locator('.interaction-preview')).toHaveCount(1);
   await modal.getByRole('button',{name:'收起预览'}).click();await expect(modal.locator('.interaction-preview')).toHaveCount(0);await modal.getByRole('button',{name:'展开预览'}).click();

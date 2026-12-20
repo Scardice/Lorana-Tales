@@ -1,3 +1,10 @@
+/** Only consume a shortcut once the IME has finished choosing text. */
+export function acceptShortcut(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return false;
+  event.preventDefault();
+  return true;
+}
+
 /** Shared keyboard and pointer behaviour for the editor's teleported dialogs. */
 export function installDialogInteractions() {
   const selector='[role="dialog"],[role="alertdialog"],.performance-modal>form,.performance-modal>section,.character-modal>form,.settings-modal>section,.settings-modal>form,.message-edit-sheet';
@@ -8,7 +15,10 @@ export function installDialogInteractions() {
   let active:HTMLElement|undefined, frame=0, origin:HTMLElement|undefined;
   const previous=new WeakMap<HTMLElement,HTMLElement>();
   function refresh(){frame=0;const next=top();if(next===active)return;const old=active;active=next;if(next){if(!previous.has(next)){if(document.activeElement instanceof HTMLElement)previous.set(next,document.activeElement);if(!next.hasAttribute('tabindex'))next.tabIndex=-1;}if(!next.contains(document.activeElement)){const restore=old&&previous.get(old);(restore&&next.contains(restore)?restore:next.querySelector<HTMLElement>('[autofocus]')||next).focus({preventScroll:true});}}else if(old){const restore=previous.get(old);if(restore?.isConnected)restore.focus({preventScroll:true});}}
-  function key(event:KeyboardEvent){const dialog=top();if(!dialog)return;if(event.target instanceof Element&&event.target.closest(portals))return;
+  function key(event:KeyboardEvent){
+    // Escape belongs to the IME while a candidate is being composed.
+    if(event.isComposing||event.keyCode===229||(event.key!=='Escape'&&event.key!=='Tab'))return;
+    const dialog=top();if(!dialog)return;if(event.target instanceof Element&&event.target.closest(portals))return;
     if(event.key==='Escape'){
       if(Array.from(document.querySelectorAll<HTMLElement>(portals)).some(visible))return;
       const close=dialog.querySelector<HTMLElement>('[aria-label^="关闭"],.modal-close,button[title="关闭"]')||Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(button=>/^(取消|返回选择|暂不|稍后)/.test(button.textContent?.trim()||''));

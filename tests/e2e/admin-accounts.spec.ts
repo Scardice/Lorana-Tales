@@ -30,6 +30,23 @@ test("administrator can edit account groups, quotas and retention", async ({ pag
 	await expect(page.locator("#newUserGroup option")).toHaveText(["default", "advanced", "admin"]);
 
 	const regular = page.locator('[data-user-id="user-1"]');
+	await page.getByLabel("筛选账户").fill("storypainter");
+	await expect(regular).toBeHidden();
+	await page.getByLabel("筛选账户").clear();
+	await page.setViewportSize({width:390,height:844});
+	await regular.getByRole("button",{name:"删除",exact:true}).click();
+	const removal = page.getByRole("dialog",{name:"删除账户"});
+	await expect(removal).toContainText("user@example.test");
+	await removal.locator("select").selectOption("transfer");
+	await expect(removal.getByLabel("接收用户 ID")).toBeVisible();
+	await removal.getByRole("button",{name:"取消"}).click();
+	await expect(removal).toBeHidden();
+	await regular.getByRole("button",{name:"封禁/停用"}).click();
+	const status=page.getByRole("dialog",{name:"更改账户状态"});
+	await expect(status.getByLabel("理由或备注")).toHaveAttribute("required","");
+	await page.keyboard.press("Escape");
+	await expect(status).toBeHidden();
+	await page.setViewportSize({width:1280,height:900});
 	await regular.getByRole("button", { name:"编辑" }).click();
 	const editor = page.getByRole("dialog", { name:"编辑账户" });
 	await expect(editor).toBeVisible();

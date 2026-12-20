@@ -3,6 +3,7 @@ import App from "./App.vue";
 import { installDialogInteractions } from "./ui/dialog-interactions";
 
 import "~/styles/index.scss";
+import "~/styles/studio.scss";
 import "./str.polyfill.ts";
 // import 'vue-virtual-scroller/dist/vue-virtual-scroller.css'
 

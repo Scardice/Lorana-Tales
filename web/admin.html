@@ -697,19 +697,50 @@
         }
       }
     </style>
+    <style>
+      :root{--paper:#f5f2ef;--soft:#f8f5f4;--panel:#fffefa;--ink:#2b2734;--muted:#655e6e;--line:#d9d3d8;--blue:#9d3151;--green:#17685f;--on-accent:white;--row-hover:#f9edf0}
+      @media(prefers-color-scheme:dark){:root{--paper:#131520;--soft:#252638;--panel:#1d1e2d;--ink:#f4f2fa;--muted:#b8b6cb;--line:#44455b;--blue:#ffb1bd;--green:#92ddcc;--on-accent:#311b29;--row-hover:#312c3c;--input-bg:#141522;--button-bg:#292a3c;--login-bg:#1d1e2d;--pill-bg:#252638;--drawer-panel:#191a27}}
+      body{background:var(--paper)}
+      .topbar{background:var(--panel);padding:12px 16px;border:1px solid var(--line)}
+      .shell .button,.shell input,.shell select,.shell .pill,.shell .stat,.shell .user-row,.shell .login,.admin-modal,.admin-modal input,.admin-modal select,.admin-modal .button,.drawer-panel{border-radius:2px}
+      .button.primary{background:var(--blue);color:var(--on-accent);border-color:var(--blue)}
+      .admin-jump{display:flex;gap:18px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+      .admin-jump a{color:var(--blue);text-decoration:none}
+      .admin-jump a:hover{text-decoration:underline}
+      .admin-jump a:last-child{margin-left:auto}
+      .account-admin h2,.hero h1{font-size:21px;padding-left:10px;border-left:3px solid var(--blue)}
+      .local-search{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:13px;color:var(--muted)}
+      .local-search input{width:min(340px,75%);min-width:0;padding:9px 12px;background:var(--input-bg);color:var(--ink);border:1px solid var(--line);font:inherit;min-height:40px}
+      .local-search input:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+      .user-row__metric strong{white-space:normal;overflow-wrap:anywhere}
+      .user-row__metric,.policy-preview{border-radius:2px}
+      .shell input::placeholder{color:var(--muted);opacity:1}
+      .user-row:hover{background:var(--row-hover)}
+      .user-row[hidden],#userAction [hidden]{display:none}
+      .user-row__name,.user-row__name small,.user-row .pill{overflow-wrap:anywhere;white-space:normal;min-width:0}
+      #userAction{width:min(440px,94vw);max-height:90dvh;overflow:auto;background:var(--panel);border:1px solid var(--line);color:var(--ink);padding:22px}
+      #userAction::backdrop{background:#0b0819a6}
+      #userAction h2{margin:0;font-size:20px}
+      #actionTarget{overflow-wrap:anywhere;color:var(--muted)}
+      #userAction label{display:grid;gap:5px;margin:12px 0;font-size:14px}
+      #userAction :is(select,input){width:100%;font-size:16px;color:var(--ink);background:var(--input-bg);border:1px solid var(--line);padding:10px;border-radius:2px}
+      #userAction footer{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+      #actionNote{font-size:14px;color:var(--red)}
+      @media(max-width:740px){.shell{width:100%;padding:10px}.topbar,.account-admin__head{flex-wrap:wrap;gap:8px}.admin-jump{gap:12px}.shell .user-row,.shell .user-create{grid-template-columns:minmax(0,1fr)}.shell .user-row__actions{display:flex;gap:6px;flex-wrap:wrap}.shell .button{min-height:38px}.user-row__policy{grid-template-columns:repeat(2,minmax(0,1fr))}.shell input{font-size:16px}}
+    </style>
   </head>
   <body>
     <main class="shell">
       <header class="topbar">
         <div class="brand">
-          <img src="/icon.png" alt="" />
+          <img src="/lorana-tales-mark.png" alt="" />
           <span>
             <strong>Lorana Tales 管理中心</strong>
-            <span>runtime protected console</span>
+            <span>ADMIN / 站点管理</span>
           </span>
         </div>
         <nav class="nav">
-          <a href="/">着色器</a>
+          <a href="/">返回编辑器</a>
           <a href="/api-docs">API</a>
           <button id="logoutButton" class="button danger hidden" type="button">
             退出
@@ -742,24 +773,25 @@
       </section>
 
       <section id="adminView" class="hidden">
+        <nav class="admin-jump" aria-label="管理分区"><a href="#searchForm">日志</a><a href="#accountAdmin">账户</a><a href="#projectAdmin">工程副本</a><a href="#adminView">回到顶部 ↑</a></nav>
         <div class="hero">
           <div>
             <h1>日志管理</h1>
             <p class="subtle">
-              索引视图默认显示最近上传的日志；筛选范围为名称、IP、key和时间。
+              可按日志名、IP、key 或时间筛选，默认显示最近上传的日志。
             </p>
           </div>
           <div class="stat-strip">
             <div class="stat">
-              <span>total</span>
+              <span>日志总数</span>
               <strong id="totalCount">0</strong>
             </div>
             <div class="stat">
-              <span>page</span>
+              <span>当前页</span>
               <strong id="pageInfo">1 / 1</strong>
             </div>
             <div class="stat">
-              <span>page size</span>
+              <span>每页</span>
               <strong id="sizeInfo">20</strong>
             </div>
           </div>
@@ -822,15 +854,29 @@
             <select id="newUserGroup" aria-label="用户组"></select>
             <button class="button primary" type="submit">新增用户</button>
           </form>
+          <label class="local-search"><input id="filterUsers" type="search" aria-label="筛选账户" placeholder="筛选已加载的昵称、邮箱、组别"/><output id="matchedUsers"></output></label>
           <div id="userStatus" class="loading">加载中</div><div id="userList" class="user-list"></div>
         </section>
-        <section class="account-admin">
+        <section id="projectAdmin" class="account-admin">
           <div class="account-admin__head"><div><h2>用户云端工程副本</h2><p class="subtle">管理员可查看所有用户保存的工程副本；打开后默认进入沉浸编辑，且不会冒充原用户保存。</p></div><button id="refreshProjectsButton" class="button" type="button">刷新副本</button></div>
+          <label class="local-search"><input id="filterProjects" type="search" aria-label="筛选工程" placeholder="筛选已加载的标题、作者"/><output id="matchedProjects"></output></label>
           <div id="projectStatus" class="loading">加载中</div><div id="projectList" class="user-list"></div>
         </section>
       </section>
       <div id="toast-host" aria-live="polite"></div>
     </main>
+    <dialog id="userAction" aria-labelledby="actionTitle">
+      <form method="dialog" autocomplete="off">
+        <h2 id="actionTitle"></h2><p id="actionTarget"></p>
+        <label>操作<select name="operation"></select></label>
+        <label>临时密码（至少 10 位）<input name="password" type="password" minlength="10" autocomplete="new-password"/></label>
+        <label>理由或备注<input name="reason" /></label>
+        <label>解封时间（本地时间，留空为永久）<input name="until" type="datetime-local"/></label>
+        <label>接收用户 ID<input name="recipient" /></label>
+        <p id="actionNote" role="status"></p>
+        <footer><button class="button" type="button" id="actionCancel">取消</button><button class="button danger" value="apply" id="actionApply">确认</button></footer>
+      </form>
+    </dialog>
 
     <div id="userEditBackdrop" class="modal-backdrop hidden" aria-hidden="true">
       <form id="userEditForm" class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="userEditTitle">

@@ -34,8 +34,6 @@ const emit = defineEmits<{
 const localValue = ref(props.value);
 let dragging = false;
 let previewFrame = 0;
-let commitTimer = 0;
-let ignoreCommitUntil = 0;
 
 function clampedValue(value: number) {
 	return Math.min(props.max, Math.max(props.min, value));
@@ -52,33 +50,31 @@ function flushPreview() {
 }
 
 function previewValue() {
+	// Keyboard changes have no dragend. Commit before a close or mode switch can unmount us.
+	if (!dragging) {
+		flushPreview();
+		emit("commit", localValue.value);
+		return;
+	}
 	if (!previewFrame) {
 		previewFrame = requestAnimationFrame(() => {
 			previewFrame = 0;
 			emit("preview", localValue.value);
 		});
 	}
-	if (!dragging && performance.now() >= ignoreCommitUntil) {
-		clearTimeout(commitTimer);
-		commitTimer = window.setTimeout(() => emit("commit", localValue.value), 220);
-	}
 }
 
 function beginDrag() {
 	dragging = true;
-	clearTimeout(commitTimer);
 }
 
 function finishDrag() {
 	dragging = false;
-	ignoreCommitUntil = performance.now() + 320;
-	clearTimeout(commitTimer);
 	flushPreview();
 	emit("commit", localValue.value);
 }
 
 onBeforeUnmount(() => {
-	clearTimeout(commitTimer);
 	if (previewFrame) cancelAnimationFrame(previewFrame);
 });
 </script>

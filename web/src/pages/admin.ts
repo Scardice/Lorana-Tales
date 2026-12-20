@@ -631,6 +631,23 @@ async function loadAccountPolicies(): Promise<void> {
 
 function retentionText(days: number): string { return days === 0 ? "永久" : `${days} 天`; }
 
+function listFilter(inputId:string,outputId:string,list:HTMLElement){
+  const input=requireElement<HTMLInputElement>(inputId),output=requireElement<HTMLOutputElement>(outputId);
+  const refresh=()=>{
+    const query=input.value.trim().toLowerCase();
+    let shown=0;
+    list.querySelectorAll<HTMLElement>(".user-row").forEach(row=>{
+      row.hidden=!(row.textContent||"").toLowerCase().includes(query);
+      if(!row.hidden)shown++;
+    });
+    output.value=shown+" / "+list.childElementCount;
+  };
+  input.addEventListener("input",refresh);
+  return refresh;
+}
+const filterUsers=listFilter("#filterUsers","#matchedUsers",els.userList);
+const filterProjects=listFilter("#filterProjects","#matchedProjects",els.projectList);
+
 function renderUsers(items: AccountUser[]): void {
   els.userList.innerHTML = items.map((user) => `<article class="user-row" data-user-id="${escapeHtml(user.id)}">
     <div class="user-row__name"><strong>${escapeHtml(user.nickname || user.displayName || user.username)}</strong><small>@${escapeHtml(user.username)} · ${escapeHtml(user.email)}</small><div class="user-row__tags"><span class="pill">${user.role === "admin" ? "管理员" : "用户"}</span><span class="pill">${escapeHtml(user.group || "default")} 组</span><span class="pill">${user.status === "banned" ? `已封禁：${escapeHtml(user.banReason)}` : user.status === "disabled" ? "已停用" : "正常"}</span></div></div>
@@ -696,7 +713,7 @@ async function loadUsers(): Promise<void> {
   els.userStatus.classList.remove("hidden"); els.userStatus.textContent = "加载账户…";
   try {
     const data = await api<{items:AccountUser[]}>("/admin/api/users?pageSize=100");
-    renderUsers(data.items || []); els.userStatus.classList.toggle("hidden", !!data.items?.length); if (!data.items?.length) els.userStatus.textContent = "还没有账户";
+    renderUsers(data.items || []); filterUsers(); els.userStatus.classList.toggle("hidden", !!data.items?.length); if (!data.items?.length) els.userStatus.textContent = "还没有账户";
   } catch (error) {
     els.userList.innerHTML = ""; els.userStatus.textContent = error instanceof AdminApiError && error.status === 404 ? "账户功能未开启" : "账户读取失败";
   }
@@ -712,24 +729,70 @@ async function loadProjects(): Promise<void> {
       <span class="pill">用户副本</span><span class="pill">${escapeHtml(project.email)}</span>
       <div class="user-row__actions"><a class="button primary" href="/story?adminProject=${encodeURIComponent(project.id)}" target="_blank" rel="noopener">打开沉浸编辑</a></div>
     </article>`).join("");
+    filterProjects();
     els.projectStatus.classList.toggle("hidden", !!items.length); if (!items.length) els.projectStatus.textContent = "还没有用户云端工程副本";
   } catch (error) {
     els.projectList.innerHTML = ""; els.projectStatus.textContent = error instanceof AdminApiError && error.status === 404 ? "账户功能未开启" : "用户工程副本读取失败";
   }
 }
 
+async function chooseUserAction(user:AccountUser,action:string){
+  const dialog=requireElement<HTMLDialogElement>("#userAction");
+  const form=dialog.querySelector("form")!;
+  const operation=form.querySelector("select")!;
+  const restoring=action==="status"&&user.status!=="active";
+  const choices:Record<string,string>=action==="delete"?{archive:"删除账户，归档工程",transfer:"删除账户，转移工程",delete:"删除账户及全部工程"}:
+    action==="password"?{password:"设置临时密码"}:restoring?{active:"恢复账户"}:{banned:"封禁账户",disabled:"停用账户"};
+  operation.replaceChildren(...Object.entries(choices).map(([key,label])=>new Option(label,key)));
+  requireElement("#actionTitle").textContent=action==="delete"?"删除账户":action==="password"?"重置密码":"更改账户状态";
+  requireElement("#actionTarget").textContent="@"+user.username+" · "+user.email;
+  const field=(name:string)=>form.elements.namedItem(name) as HTMLInputElement;
+  const update=()=>{
+    const value=operation.value;
+    for(const name of ["reason","until","recipient","password"]){
+      const input=field(name);
+      const visible=name==="reason"?["banned","disabled"].includes(value):name==="until"?value==="banned":name==="recipient"?value==="transfer":value==="password";
+      input.disabled=input.parentElement!.hidden=!visible;
+      input.required=visible&&name!=="until"&&value!=="disabled";
+    }
+    requireElement("#actionApply").textContent="确认"+choices[value];
+    requireElement("#actionNote").textContent=value==="delete"?"此操作会永久删除该用户的全部工程，无法恢复。":
+      action==="delete"?"确认后将删除该账户，请核对工程去向。":value==="password"?"用户下次登录必须修改密码。":value==="banned"?"必须填写封禁理由。":"";
+  };
+  form.reset();operation.onchange=update;update();
+  requireElement<HTMLButtonElement>("#actionCancel").onclick=()=>dialog.close("cancel");
+  dialog.returnValue="";
+  const closed=new Promise<void>(resolve=>dialog.addEventListener("close",()=>resolve(),{once:true}));
+  dialog.showModal();
+  requireElement<HTMLButtonElement>("#actionCancel").focus();
+  await closed;
+  const result=dialog.returnValue==="apply"?{value:operation.value,password:field("password").value,reason:field("reason").value.trim(),until:field("until").value,recipient:field("recipient").value.trim()}:null;
+  form.reset();
+  return result;
+}
+
 async function manageUser(user: AccountUser, action: string): Promise<void> {
   try {
     if (action === "edit") {
       openUserEditor(user); return;
-    } else if (action === "password") {
-      const password = prompt("输入至少 10 位的新密码。用户下次登录必须修改。", ""); if (!password) return;
+    }
+    const selected=await chooseUserAction(user,action);
+    if(!selected)return;
+    if(action==="password"){
+      const password=selected.password;
       await api(`/admin/api/users/${encodeURIComponent(user.id)}/password`, { method:"POST", body:JSON.stringify({ password, mustChangePassword:true }) });
     } else if (action === "status") {
       if (user.status !== "active") await api(`/admin/api/users/${encodeURIComponent(user.id)}/status`, { method:"POST", body:JSON.stringify({ status:"active" }) });
-      else { const type = prompt("输入 banned 封禁，或 disabled 停用", "banned"); if (type !== "banned" && type !== "disabled") return; const reason = prompt(type === "banned" ? "封禁理由（必填）" : "停用备注", ""); if (type === "banned" && !reason?.trim()) { showAdminToast("封禁必须填写理由", "warning"); return; } const until = type === "banned" ? prompt("可选：解封时间（ISO 日期）；留空为永久", "") : ""; await api(`/admin/api/users/${encodeURIComponent(user.id)}/status`, { method:"POST", body:JSON.stringify({ status:type, reason, until }) }); }
+      else {
+        const {value:type,reason}=selected;
+        if(type==="banned"&&!reason){showAdminToast("封禁必须填写理由","warning");return}
+        const until=type==="banned"&&selected.until?new Date(selected.until).toISOString():"";
+        await api(`/admin/api/users/${encodeURIComponent(user.id)}/status`,{method:"POST",body:JSON.stringify({status:type,reason,until})});
+      }
     } else if (action === "delete") {
-      const projectAction = prompt("用户工程如何处理：archive（归档）、delete（删除）或 transfer（转移）", "archive"); if (!projectAction || !["archive","delete","transfer"].includes(projectAction)) return; let transferUserId=""; if(projectAction==="transfer"){transferUserId=prompt("接收用户 ID","")||"";if(!transferUserId)return}if(!confirm(`确定删除 ${user.email}？工程处理：${projectAction}`))return;await api(`/admin/api/users/${encodeURIComponent(user.id)}`,{method:"DELETE",body:JSON.stringify({projectAction,transferUserId})});
+      const projectAction=selected.value,transferUserId=projectAction==="transfer"?selected.recipient:"";
+      if(projectAction==="transfer"&&!transferUserId){showAdminToast("请填写接收用户 ID","warning");return}
+      await api(`/admin/api/users/${encodeURIComponent(user.id)}`,{method:"DELETE",body:JSON.stringify({projectAction,transferUserId})});
     }
     showAdminToast("账户操作完成", "success"); await loadUsers();
   } catch (error) { showAdminToast(error instanceof Error ? error.message : "账户操作失败", "error"); }

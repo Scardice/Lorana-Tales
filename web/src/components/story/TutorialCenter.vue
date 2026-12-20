@@ -11,12 +11,13 @@
           <div v-else-if="error" class="tutorial-state tutorial-state--error"><strong>教程暂时没有打开</strong><p>{{ error }}</p><button @click="loadCatalog">重试</button></div>
           <div v-else class="tutorial-layout">
             <nav ref="categoryNav" class="tutorial-categories" aria-label="教程分类">
-              <button v-for="category in catalog?.categories" :key="category.id" :class="{active:selectedCategory===category.id}" @click="selectedCategory=category.id">
+              <button v-for="category in catalog?.categories" :key="category.id" :class="{active:!search&&selectedCategory===category.id}" @click="search='';selectedCategory=category.id;tutorialMain?.scrollTo(0,0)">
                 <span>{{ categoryIcon(category.id) }}</span><strong>{{ category.title }}</strong><small>{{ category.description }}</small>
               </button>
             </nav>
             <main ref="tutorialMain">
-              <div class="tutorial-section-title"><div><small>{{ currentCategory?.title }}</small><h3>{{ currentCategory?.description }}</h3></div><span>{{ filteredTutorials.length }} 个短教程</span></div>
+              <label v-if="studio" class="studio-doc-search"><input type="search" placeholder="搜索全部教程与知识点" v-model.trim="search" aria-label="搜索全部教程与知识点" /></label>
+              <div class="tutorial-section-title"><div><small>{{ search?"搜索结果":currentCategory?.title }}</small><h3>{{ search?filteredTutorials.length?"与「"+search+"」相关":"换个关键词试试":currentCategory?.description }}</h3></div><span>{{ filteredTutorials.length }} 个短教程</span></div>
               <div class="tutorial-grid">
                 <article v-for="(tutorial,index) in filteredTutorials" :key="tutorial.id">
                   <div class="tutorial-card__index">{{ String(index + 1).padStart(2,"0") }}</div>
@@ -60,14 +61,16 @@ interface TutorialCategory { id:string; title:string; description:string }
 interface TutorialItem { id:string; category:string; title:string; summary:string; duration:string; level:string; points:string[]; challenge:string; file:string }
 interface TutorialCatalog { version:number; categories:TutorialCategory[]; tutorials:TutorialItem[] }
 
-const props=defineProps<{show:boolean}>();
+const props=defineProps<{show:boolean;studio?:boolean}>();
 const emit=defineEmits<{close:[]}>();
 const catalog=ref<TutorialCatalog>();const loading=ref(false);const error=ref("");const selectedCategory=ref("start");const opening=ref("");
 const activeArchive=ref<StoryArchive>();const activeTutorial=ref<TutorialItem>();const playerOpen=ref(false);const tutorialComplete=ref(false);
 const tutorialMain=ref<HTMLElement>();const categoryNav=ref<HTMLElement>();let savedMainScroll=0;let savedCategoryScroll=0;
 const objectUrls=new Map<string,string>();
 const currentCategory=computed(()=>catalog.value?.categories.find(item=>item.id===selectedCategory.value));
-const filteredTutorials=computed(()=>catalog.value?.tutorials.filter(item=>item.category===selectedCategory.value)||[]);
+const search=ref("");
+const filteredTutorials=computed(()=>catalog.value?.tutorials.filter(item=>search.value?
+  [item.title,item.summary,...item.points].join(" ").toLowerCase().includes(search.value.toLowerCase()):item.category===selectedCategory.value)||[]);
 const completionCharacters=computed(()=>activeArchive.value?.document.characters.filter(item=>!item.isNarrator).slice(0,3)||[]);
 const categoryIcons:Record<string,string>={start:"✦",edit:"✎",performance:"▶",effects:"✺"};
 const categoryIcon=(id:string)=>categoryIcons[id]||"•";

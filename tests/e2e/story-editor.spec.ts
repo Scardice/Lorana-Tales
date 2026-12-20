@@ -143,7 +143,7 @@ test.describe("Lorana Tales story editor", () => {
 
 		await page.getByRole("button", { name: "演出编辑" }).click();
 		await expect(page.getByRole("button", { name: "← 返回" })).toBeVisible();
-		await expect(page.locator(".player>header").getByText("端到端测试故事", { exact: true })).toBeVisible();
+		await expect(page.locator(".player>header").locator("input[aria-label=故事名]")).toHaveValue("端到端测试故事");
 		await assertViewportIntegrity(page);
 		await page.getByRole("button", { name: "演出设置", exact: true }).click();
 		await page.waitForTimeout(300);
@@ -164,7 +164,7 @@ test.describe("Lorana Tales story editor", () => {
 		await page.screenshot({ path: "test-results/story-player-display-settings-light.png", fullPage: true });
 		await playerDisplaySettings.getByRole("button", { name: "关闭界面设置" }).click();
 
-		await page.getByRole("banner").getByRole("button", { name: "演出编辑", exact: true }).click();
+		await expect(page.locator(".performance-tools")).toBeVisible();
 		await page.locator("article.player-message").first().click();
 		const performanceModal = page.locator(".performance-modal");
 		await expect(performanceModal.getByText("消息演出编排", { exact: true })).toBeVisible();
@@ -533,7 +533,7 @@ test.describe("Lorana Tales story editor", () => {
 				const computed = getComputedStyle(element);
 				return { borderRadius: parseFloat(computed.borderRadius), height: element.getBoundingClientRect().height, background: computed.backgroundColor };
 			});
-			expect(style.borderRadius).toBeGreaterThanOrEqual(8);
+			expect(style.borderRadius).toBe(2);
 			expect(style.height).toBeGreaterThanOrEqual(40);
 			expect(style.background).not.toBe("rgba(0, 0, 0, 0)");
 		}

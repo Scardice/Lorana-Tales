@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { darkTheme, lightTheme } from "naive-ui";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, watch, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import Main from "./Main.vue";
 import StoryPage from "./pages/StoryPage.vue";
 import SspPlaybackPage from "./pages/SspPlaybackPage.vue";
 import AccountPanel from "./components/story/AccountPanel.vue";
 import TutorialCenter from "./components/story/TutorialCenter.vue";
-import { useThemeDark } from "./composables/useTheme";
+import { useThemeDark, useThemeMode } from "./composables/useTheme";
 import { markOnboardingSeen, onboardingSeen } from "./story/onboarding";
 
 type EditorMode = "story" | "legacy";
@@ -21,6 +21,9 @@ type EditorShellConfig = {
 };
 
 const isDark = useThemeDark();
+const studioTheme = useThemeMode();
+const professional = ref(localStorage.getItem("lorana.tools")==="professional");
+watch(professional, value => localStorage.setItem("lorana.tools", value?"professional":"light"));
 const ready = ref(false);
 const tutorialOpen = ref(false);
 const firstTutorialPromptOpen = ref(false);
@@ -182,6 +185,11 @@ onBeforeUnmount(() => {
 					<div v-if="ready" class="editor-router" :class="[playbackRoute ? 'editor-router--playback' : `editor-router--${requestedMode}`, isDark ? 'theme-dark' : 'theme-light', { 'editor-router--upper-collapsed': upperBarCollapsed }]">
 						<nav v-if="!playbackRoute" v-show="!upperBarCollapsed" class="global-upperbar" aria-label="站点工具栏">
 							<div id="global-account-slot" class="global-account-slot"><AccountPanel v-if="requestedMode === 'legacy'" /></div>
+                            <div v-if="requestedMode==='story'" class="studio-modes" role="group" aria-label="工具布局">
+                                <button :aria-pressed="!professional" @click="professional=false">轻量</button>
+                                <button :aria-pressed="professional" @click="professional=true">专业</button>
+                                <button class="studio-theme" :title="'主题：'+({auto:'随系统',light:'信纸',dark:'夜航'}[studioTheme])+' · 点击切换'" aria-label="切换明暗主题" @click="studioTheme=isDark?'light':'dark'">{{ isDark?'☼':'☾' }}</button>
+                            </div>
 							<div class="global-brand-area">
 								<div class="mode-toggle-wrap"><button v-if="config.storyModeEnabled" class="mode-toggle" :class="{ active: requestedMode === 'story' }" :title="requestedMode === 'story' ? '切换到经典编辑' : '切换到沉浸编辑'" @click="switchMode(requestedMode === 'story' ? 'legacy' : 'story')">
 									<i><span></span></i><b>{{ requestedMode === "story" ? "沉浸" : "经典" }}</b>
@@ -204,9 +212,9 @@ onBeforeUnmount(() => {
 						</nav>
 
 						<SspPlaybackPage v-if="playbackRoute" />
-						<StoryPage v-else-if="requestedMode === 'story'" :community-notice="config.communityNotice" />
+						<StoryPage :professional="professional" v-else-if="requestedMode === 'story'" :community-notice="config.communityNotice" />
 						<Main v-else legacy-only :community-notice="config.communityNotice" />
-						<TutorialCenter :show="tutorialOpen" @close="closeTutorials" />
+						<TutorialCenter :studio="requestedMode==='story'" :show="tutorialOpen" @close="closeTutorials" />
 						<Teleport to="body"><Transition name="mode-warning"><div v-if="firstTutorialPromptOpen" class="anchored-hint-layer first-tutorial-prompt"><section role="dialog" aria-labelledby="first-tutorial-title"><header><div><strong id="first-tutorial-title">第一次使用 Lorana Tales 吗？</strong><small>两分钟认识编辑器</small></div></header><p>要不要先看“基本使用教程”？以后也可以随时点击“更多”打开教程。</p><label><input v-model="firstTutorialPromptNeverShow" type="checkbox" />以后不再显示</label><footer><button type="button" @click="answerFirstTutorial(false)">暂时不用</button><button class="primary" type="button" @click="answerFirstTutorial(true)">看看教程</button></footer></section></div></Transition></Teleport>
 						<Teleport to="body"><Transition name="mode-warning"><div v-if="legacyWarningOpen" class="mode-warning" @click.self="closeLegacyWarning"><section role="alertdialog" aria-modal="true" aria-labelledby="legacy-warning-title"><header><div><strong id="legacy-warning-title">经典模式无法读取新版编辑</strong><small>当前故事包含 Lorana Tales 新版内容</small></div><button class="mode-warning__close" type="button" aria-label="关闭" @click="closeLegacyWarning"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg></button></header><p>建议先从下载菜单导出“传统日志 TXT”，再到经典染色器中导入。</p><div v-if="legacyDiscardStep" class="mode-warning__danger"><strong>再次确认丢弃？</strong><span>只会删除当前日志在这个浏览器里的新版草稿；服务端原日志、已下载文件和其他工程不受影响。未导出的新版编辑无法恢复。</span></div><footer><button type="button" @click="closeLegacyWarning">返回编辑</button><button class="danger" type="button" :disabled="legacyDiscarding" @click="discardAndSwitchToLegacy">{{ legacyDiscarding ? "正在清除…" : legacyDiscardStep ? "确认丢弃并进入经典" : "丢弃新版修改" }}</button></footer></section></div></Transition></Teleport>
 					</div>
