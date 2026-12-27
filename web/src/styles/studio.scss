@@ -1,3 +1,59 @@
+/* Short screens use one toolbar row. The keyboard layout below takes precedence. */
+html[data-short-wide]:not([data-compact-view]) .editor-router--story{
+  grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
+  >.global-upperbar{display:flex;gap:4px;padding:3px 5px;min-height:0}
+  .global-brand-area{gap:3px}
+  .site-brand,.mode-toggle b,.story-title small,.story-community-watermark{display:none}
+  .global-workbar{grid-column:2;grid-row:1;display:flex;gap:6px;padding:3px 5px;min-height:0}
+  .global-title-slot{flex:1;min-width:0}
+  .global-workbar .workbar-edge{flex:none}
+  .story-page{grid-column:1/-1;grid-row:2}
+  .studio-modes button{padding-inline:6px}
+  .story-editor .character-dock:not(.character-dock--expanded,.dock-folded){
+    height:68px;
+    .characters,.character-dock__manage{height:68px;padding-block:0}
+    .characters>button{height:66px;padding-block:1px}
+  }
+  .story-editor .composer{padding-block:3px;gap:4px}
+  .story-editor .composer-reply{padding-block:3px}
+  .story-editor .studio-inspector{padding-block:2px}
+  .story-editor .studio-inspector .studio-jump{margin-top:0}
+  .story-editor .story-save-status{padding-block:0}
+  @media(max-width:979px){
+    .story-editor:has(>.studio-inspector):has(>.story-save-status .history-tools):not(:has(.pending-edit,.save-error)){
+      grid-template-columns:auto minmax(0,1fr);
+      >main,>.composer,>.character-dock,>.emoji-keyboard{grid-column:1/-1}
+      >.studio-inspector{grid-area:2/2;min-width:0}
+      >.story-save-status{grid-area:2/1;min-width:0;padding:2px;gap:0}
+      >.story-save-status>:not(.history-tools){display:none}
+      .history-tools{padding-right:2px}
+      .history-tools button{width:32px}
+    }
+  }
+  @media(max-width:720px){
+    .global-workbar :is(.more-trigger,.preview-action) span{display:none!important}
+    .global-workbar :is(.more-trigger,.preview-action) svg{display:block}
+    .global-workbar :is(.more-trigger,.preview-action){width:35px!important;padding:0!important}
+
+  }
+}
+html[data-short-wide] .editor-router--story .story-editor{
+  .composer .story-composer-input{max-height:clamp(44px,22dvh,86px);overflow-y:auto}
+  .studio-inspector .studio-jump input{max-height:36px}
+  .composer-reply>span>span{min-width:0}
+  @media(max-width:979px){
+    .studio-inspector:has(.studio-jump){flex-wrap:nowrap;display:flex}
+    .studio-inspector .studio-jump{order:1;flex:1;min-width:0}
+    .studio-inspector nav{order:2}
+    .studio-inspector header{order:3}
+    .studio-inspector strong{flex:0 1 auto;max-width:15%}
+    .studio-inspector button{min-width:32px;min-height:34px;padding:4px}
+    .studio-inspector nav button{min-width:40px}
+    .studio-inspector .studio-jump label{flex:1}
+    .studio-inspector .studio-jump input{width:100%}
+  }
+}
+
 /* Scope includes Vue's teleported surfaces, but never the legacy router. */
 html:has(.editor-router--story, .editor-router--playback) {
   --app-bg:#f4f2f0; --panel-surface:#fffefa; --soft-surface:#faf8f6;
@@ -16,6 +72,59 @@ html:has(.editor-router--story, .editor-router--playback) {
     --studio-ok:#92ddcc; --studio-code:#cab9ff;
   }
   body {
+    .batch-performance-tools .batch-disclosure{display:none}
+    .composer .composer-actions button.send-button:disabled{
+      color:var(--muted-text)!important;background:var(--control-surface)!important;
+      border:1px solid var(--control-border)!important;cursor:not-allowed;opacity:.72
+    }
+    .story-editor .batch-insertion{
+      flex-wrap:wrap;align-items:center;
+      >span{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.45;flex:1 1 180px}
+      >div{display:flex;flex:none;gap:6px;margin-left:auto}
+      >div button{white-space:nowrap;min-height:34px;height:auto}
+    }
+    @media(max-width:480px){
+      .story-editor .batch-insertion{
+        display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:5px 8px;
+        >div{width:100%;margin:0}
+        >div button{flex:1}
+      }
+    }
+    @at-root html[data-short-wide]:has(.editor-router--story) body {
+      .player.player--performance-edit:not(.player--source-open){
+        >header{
+          display:flex;gap:5px;flex-wrap:nowrap;align-items:center;
+          min-height:0;padding:4px max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left));
+          >button{flex:none;white-space:nowrap}
+          .player-title{min-width:0;flex:1;display:block}
+          .player-title small{display:none}
+          .player-title input{min-width:0;width:100%;max-width:100%;padding:4px}
+          .player-header-actions{
+            width:auto;max-width:calc(100% - 136px);min-width:0;
+            display:flex;flex-wrap:nowrap;align-items:center;gap:3px;
+            overflow-x:auto;justify-content:flex-start
+          }
+          .player-header-actions>*,.player-header-actions button{flex:none;white-space:nowrap}
+        }
+        >header button,>.performance-tools button,>footer>button{
+          white-space:nowrap;padding:4px 7px;min-height:34px;font-size:13px
+        }
+        >footer{gap:6px;padding:4px 8px max(4px,env(safe-area-inset-bottom));flex-wrap:nowrap}
+        >main{padding-top:8px;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+        >.performance-tools{
+          padding:3px 8px;gap:3px;max-height:min(46dvh,170px);overflow-y:auto;
+          >nav{display:flex;justify-content:safe center;flex-wrap:nowrap;overflow-x:auto;gap:2px}
+          >nav button{flex:none}
+          .tool-help{display:none}
+          .batch-performance-tools{
+            display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;
+            .batch-disclosure{display:inline-flex;align-items:center}
+            &.batch-expanded .n-select{flex:1 1 135px;min-width:125px;max-width:195px}
+            &:not(.batch-expanded)>:is(.n-select,.effect-palette,.effect-palette-current,.effect-preview-button){display:none}
+          }
+        }
+      }
+    }
     .history-notice{
       position:fixed;z-index:21000;top:max(12px,env(safe-area-inset-top));left:50%;
       transform:translateX(-50%);width:max-content;max-width:90vw;box-sizing:border-box;
@@ -157,7 +266,7 @@ html:has(.editor-router--story, .editor-router--playback) {
     @media(prefers-reduced-motion:reduce){
       .story-editor main,.player{scroll-behavior:auto}
     }
-    @media(max-width:979px){
+    @media(max-width:979px), (pointer:coarse){
       @at-root html[data-compact-view]:has(.editor-router--story) body:has(.story-editor) {
         .editor-router--story{grid-template-rows:minmax(0,1fr)}
         .global-upperbar,.global-workbar,.story-community-watermark{display:none!important}
@@ -172,6 +281,12 @@ html:has(.editor-router--story, .editor-router--playback) {
         @at-root html[data-compact-view="compose"] .editor-router--story .story-editor .studio-inspector{display:none}
         .story-editor .character-dock{position:relative;z-index:10001;transition:none!important}
         .story-editor .studio-inspector .studio-jump{margin:0}
+        .story-editor .composer-more__panel{
+          position:fixed;inset:calc(var(--studio-view-top,0px) + 6px) 6px auto auto;
+          max-height:calc(var(--app-visual-height,100dvh) - 12px);
+          width:min(390px,calc(100vw - 12px));overscroll-behavior:contain;
+          header{position:sticky;top:-.65rem;z-index:3;background:var(--panel-surface)}
+        }
       }
     }
     --studio-track:color-mix(in srgb,var(--control-text) 27%,var(--control-bg));

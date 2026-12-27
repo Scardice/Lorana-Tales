@@ -113,6 +113,24 @@ function applyBranding() {
 let compactMode = "";
 let compactWidth = window.innerWidth;
 let fullHeight = window.innerHeight;
+// Browsers that resize the layout viewport report the keyboard-reduced height
+// even on the first frame after a rotation. Keep the unoccluded size per axis.
+let previousAxis: { width: number; height: number } | null = null;
+function setCompactMode(mode: string) {
+	compactMode = mode;
+	if (mode) document.documentElement.dataset.compactView = mode;
+	else delete document.documentElement.dataset.compactView;
+}
+function followEditingContext(event: Event) {
+	if (!compactMode || !(event.target instanceof Element)) return;
+	const target = event.target;
+	if (!target.closest(".story-editor")) return;
+	if (event.type === "focusin" && target.matches("textarea,input,[contenteditable=true]")) {
+		setCompactMode(target.closest(".composer") ? "compose" : "edit");
+	} else if (event.type === "click" && target.closest(".story-message") && !target.closest("button,input,textarea,a")) {
+		setCompactMode("edit");
+	}
+}
 let layoutPending = false;
 let pressedControl: number | null = null;
 let releaseFrame = 0;
@@ -143,21 +161,26 @@ function syncVisualViewport() {
 	const field = document.activeElement;
 	const editing = field?.closest(".story-editor") && field.matches("input,textarea,[contenteditable=true]");
 	if (Math.abs(window.innerWidth - compactWidth) > 80) {
+		const prior = { width: compactWidth, height: fullHeight };
+		if (previousAxis && Math.abs(previousAxis.width - window.innerWidth) < 48) {
+			fullHeight = previousAxis.height;
+		} else {
+			// Browser chrome can subtract a different amount in each orientation.
+			// Seed the new axis from the previous width, not the occluded height.
+			const rotated = (compactWidth < fullHeight) !== (window.innerWidth < window.innerHeight);
+			fullHeight = rotated || compactMode ? compactWidth : window.innerHeight;
+		}
+		previousAxis = prior;
 		compactWidth = window.innerWidth;
-		fullHeight = window.innerHeight;
-		compactMode = "";
 	}
 	fullHeight = Math.max(fullHeight, window.innerHeight);
-	const compact = keyboardOpen || (height < 510 && fullHeight - height > 80);
-	if (!compact) compactMode = "";
-	if (compact && field && editing && !compactMode) {
-		compactWidth = window.innerWidth;
-		compactMode = field.closest(".composer") ? "compose" : "edit";
-	}
-	if (compactMode) document.documentElement.dataset.compactView = compactMode;
-	else delete document.documentElement.dataset.compactView;
+	const shortLandscape = window.innerWidth >= 540 && height <= 280;
+	const compact = keyboardOpen || (height < 510 && fullHeight - height > (shortLandscape ? 48 : 80));
+	if (!compact) setCompactMode("");
+	else if (field && editing && !compactMode) setCompactMode(field.closest(".composer") ? "compose" : "edit");
+	document.documentElement.toggleAttribute("data-short-wide", height <= 510 && window.innerWidth >= 540);
 	document.documentElement.style.setProperty("--studio-view-top", keyboardOpen ? Math.round(viewport!.offsetTop)+"px" : "0px");
-	document.documentElement.style.setProperty("--app-visual-height", `${Math.round(height)}px`);
+	document.documentElement.style.setProperty("--app-visual-height", Math.round(height)+"px");
 }
 
 function openTutorials(event?: Event) {
@@ -195,6 +218,8 @@ onMounted(async () => {
 	syncVisualViewport();
 	window.addEventListener("resize", syncVisualViewport);
 	window.addEventListener("pointerdown", holdControlLayout, true);
+	window.addEventListener("focusin", followEditingContext, true);
+	window.addEventListener("click", followEditingContext, true);
 	window.addEventListener("pointerup", releaseControlLayout, true);
 	window.addEventListener("pointercancel", releaseControlLayout, true);
 	window.addEventListener("blur", resetControlLayout);
@@ -221,6 +246,9 @@ onMounted(async () => {
 onBeforeUnmount(() => {
 	window.removeEventListener("resize", syncVisualViewport);
 	window.removeEventListener("pointerdown", holdControlLayout, true);
+	window.removeEventListener("focusin", followEditingContext, true);
+	window.removeEventListener("click", followEditingContext, true);
+	document.documentElement.removeAttribute("data-short-wide");
 	window.removeEventListener("pointerup", releaseControlLayout, true);
 	window.removeEventListener("pointercancel", releaseControlLayout, true);
 	window.removeEventListener("blur", resetControlLayout);

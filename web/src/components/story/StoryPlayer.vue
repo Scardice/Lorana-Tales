@@ -27,7 +27,7 @@
 		<div v-else-if="performanceTool==='preview'" class="tool-help">点击任一消息，只预览该条的文字与屏幕效果，不会修改编排。</div>
 		<div v-else-if="performanceTool==='brush'" class="brush-performance-wrap"><div class="brush-performance-tools"><div class="brush-effect-summary"><span><small>文字</small><b>{{ brushTokenAnimation==='inherit'?'跟随全局':tokenAnimationLabel(brushTokenAnimation) }}</b></span><span><small>屏幕</small><b>{{ brushScreenEffect==='none'?'关闭':`${screenEffectLabel(brushScreenEffect)} · ${effectColorLabel(brushEffectColor)}` }}</b></span><span><small>头像互动</small><b>{{ brushInteractionEffect==='none'?'关闭':`${interactionEffectLabel(brushInteractionEffect)} · ${brushInteractionTarget?.name||'未选目标'}` }}</b></span></div><label class="brush-overlay-switch"><span>叠加</span><n-switch v-model:value="brushOverlay" /></label><button type="button" class="primary" :aria-expanded="brushPickerOpen" @click="brushPickerOpen=true">选择特效</button><span>{{ brushOverlay?'点击消息追加一段，最多 5 段':'点击消息覆盖原有特效' }}</span></div></div>
 		<div v-else-if="performanceTool==='erase-one'" class="tool-help">点击消息清除该条的文字、屏幕、头像互动与媒体编排；不会删除流式节奏或停留时间。</div>
-		<div v-else-if="performanceTool==='multi'" class="batch-performance-tools"><span title="按住 Shift 点击另一条可连续选择">已选 {{ performanceSelection.size }} 条</span><button class="range-pick" :disabled="!performanceSelection.size" :aria-pressed="rangePick" @click="rangePick=!rangePick">{{rangePick?'点选终点':'连选'}}</button><n-select v-model:value="batchStreamMode" :options="batchStreamOptions" /><n-select v-model:value="batchTokenAnimation" :options="batchTokenAnimationOptions" /><n-select v-model:value="batchScreenEffect" :options="batchScreenEffectOptions" /><template v-if="batchScreenEffect!=='unchanged'&&batchScreenEffect!=='none'"><div class="effect-palette effect-palette--compact" aria-label="批量特效颜色"><button v-for="color in effectColorOptions" :key="color.value" type="button" :class="{active:batchScreenEffectColor===color.value}" :style="{'--swatch':color.swatch||color.hex}" :title="color.label" :aria-label="color.label" @click="batchScreenEffectColor=color.value"><i></i></button></div><strong class="effect-palette-current">{{ effectColorLabel(batchScreenEffectColor) }}</strong><button class="effect-preview-button" type="button" @click="previewScreenEffect(batchScreenEffect,batchScreenEffectColor)">▶ 预览</button></template><button :disabled="!performanceSelection.size||(batchStreamMode==='unchanged'&&batchTokenAnimation==='unchanged'&&batchScreenEffect==='unchanged')" class="primary" @click="applyBatchPerformance">应用</button><button @click="performanceSelection.clear()">清空</button></div>
+		<div v-else-if="performanceTool==='multi'" class="batch-performance-tools" :class="{'batch-expanded':batchParametersOpen}"><span title="按住 Shift 点击另一条可连续选择">已选 {{ performanceSelection.size }} 条</span><button class="range-pick" :disabled="!performanceSelection.size" :aria-pressed="rangePick" @click="rangePick=!rangePick">{{rangePick?'点选终点':'连选'}}</button><button type="button" class="batch-disclosure" :aria-expanded="batchParametersOpen" @click="batchParametersOpen=!batchParametersOpen">{{batchParametersOpen?'收起参数':'批量参数'}}</button><n-select v-model:value="batchStreamMode" :options="batchStreamOptions" /><n-select v-model:value="batchTokenAnimation" :options="batchTokenAnimationOptions" /><n-select v-model:value="batchScreenEffect" :options="batchScreenEffectOptions" /><template v-if="batchScreenEffect!=='unchanged'&&batchScreenEffect!=='none'"><div class="effect-palette effect-palette--compact" aria-label="批量特效颜色"><button v-for="color in effectColorOptions" :key="color.value" type="button" :class="{active:batchScreenEffectColor===color.value}" :style="{'--swatch':color.swatch||color.hex}" :title="color.label" :aria-label="color.label" @click="batchScreenEffectColor=color.value"><i></i></button></div><strong class="effect-palette-current">{{ effectColorLabel(batchScreenEffectColor) }}</strong><button class="effect-preview-button" type="button" @click="previewScreenEffect(batchScreenEffect,batchScreenEffectColor)">▶ 预览</button></template><button :disabled="!performanceSelection.size||(batchStreamMode==='unchanged'&&batchTokenAnimation==='unchanged'&&batchScreenEffect==='unchanged')" class="primary" @click="applyBatchPerformance">应用</button><button @click="performanceSelection.clear()">清空</button></div>
 		<div v-else-if="performanceTool==='range'" class="range-performance-tools"><button class="primary" type="button" @click="rangePickerOpen=true">选择区间屏幕特效</button><strong>{{ persistentEffectLabel(rangeEffect) }} · {{ effectColorLabel(rangeEffectColor) }}</strong><span v-if="rangeStartId" class="range-start-notice">已选择起始消息：{{ rangeStartSummary }}。再点一次可取消，点击另一条作为终点。</span><span v-else>先点击起始消息，再点击结束消息；完整区间才会落下标记。</span><button v-if="rangeStartId" @click="rangeStartId=''">取消起点</button><div v-if="storyDocument.effectTracks.length" class="effect-track-list"><button v-for="track in storyDocument.effectTracks" :key="track.id" :title="'删除 '+persistentEffectLabel(track.effect)" @click="removeEffectTrack(track.id)"><i :style="{'--track-color':effectColorValue(track.color)}"></i>{{ persistentEffectLabel(track.effect) }} ×</button></div></div>
 		<div v-else class="tool-help">点击持续效果覆盖范围内的任一消息，删除经过该处的持续轨道。</div>
 	  </section>
@@ -264,6 +264,7 @@ const performanceEditMode = ref(false); const displaySettingsOpen = ref(false); 
 const toastText=ref("");
 const completionNotice=ref(false);
 const interactionValidationMessage=ref("");
+const batchParametersOpen=ref(false);
 const performanceToolsOpen = ref(false); const performanceTool = ref<"single" | "preview" | "brush" | "erase-one" | "multi" | "range" | "erase-range">("single"); const performanceSelection = reactive(new Set<string>());
 const brushTokenAnimation = ref<"inherit" | StoryStreamTokenAnimation>("inherit");
 const brushOverlay=ref(false);
@@ -329,7 +330,7 @@ const rangeStartMessage=computed(()=>replyMessage(rangeStartId.value));
 const rangeStartSummary=computed(()=>{const message=rangeStartMessage.value;if(!message)return "";const index=storyDocument.value.messages.findIndex(item=>item.id===message.id)+1;const text=message.kind==="text"?storyDisplayText(message.text,storyDocument.value.settings.preserveLineBreaks):message.kind==="image"?"【图片】":"【语音】";return `第 ${index} 条 · ${text.slice(0,24)}`});
 const visibleMessages = computed(() => performanceEditMode.value || !started.value ? playbackMessages.value : playbackMessages.value.slice(0, visibleCount.value));
 const messageIndexById = computed(() => new Map(storyDocument.value.messages.map((message, index) => [message.id, index])));
-const playerScrollMargin=computed(()=>playerMain.value?.offsetTop||0);
+const playerScrollMargin=ref(0);
 const playerVirtualizer=useVirtualizer(computed(()=>({
 	count:visibleMessages.value.length,
 	getScrollElement:()=>scrollEl.value||null,
@@ -581,7 +582,7 @@ watch(playbackMessages,messages=>{
 });
 watch(performanceTool,(tool,previous)=>{
   if(previous==='preview'){stopTimers();streamedMessageId.value='';streamedTokens.value=[];phase.value='idle'}
-  if(tool!=='multi'){selectionAnchor='';rangePick.value=false;performanceSelection.clear()}
+  if(tool!=='multi'){batchParametersOpen.value=false;selectionAnchor='';rangePick.value=false;performanceSelection.clear()}
   if(tool!=='range')rangeStartId.value='';
 });
 function onMessageClick(message: StoryMessage,event:MouseEvent) { if (props.sourceActive) { emit("source-message", message.id); return; } if (!performanceEditMode.value) { advanceFromCanvas(); return; } if (performanceTool.value === "preview") { previewMessageEffects(message); return; } if (performanceTool.value === "brush") { applyEffectBrush(message.id); return; } if (performanceTool.value === "erase-one") { eraseOneShotEffects(message.id); return; } if (performanceTool.value === "multi") { if((event.shiftKey||rangePick.value)&&performanceSelection.size){
@@ -602,8 +603,8 @@ function toggleTools(){
   }
 }
 function togglePerformanceEdit() { stopTimers(); started.value = false; paused.value = false; phase.value = "idle"; visibleCount.value = playbackMessages.value.length; performanceEditMode.value = !performanceEditMode.value; performanceToolsOpen.value = performanceEditMode.value; performanceTool.value = "single"; performanceSelection.clear(); rangeStartId.value = ""; titleDraft.value = storyDocument.value.title; displaySettingsOpen.value = false; performanceSettingsOpen.value = false; }
-function syncPerformanceToolsBoundary() { stickyCharacterId.value = ""; nextTick(() => { const player = scrollEl.value; const header=player?.querySelector<HTMLElement>(":scope > header");const tools = player?.querySelector<HTMLElement>(":scope > .performance-tools"); if (!player) return;player.style.setProperty("--player-header-height",`${header?.offsetHeight||0}px`); if (tools) player.style.setProperty("--performance-tools-bottom", `${tools.getBoundingClientRect().bottom}px`); else player.style.removeProperty("--performance-tools-bottom"); updateStickyAvatar(); }); }
-watch([performanceEditMode, performanceToolsOpen, performanceTool], syncPerformanceToolsBoundary);
+function syncPerformanceToolsBoundary() { stickyCharacterId.value = ""; nextTick(() => { const player = scrollEl.value; const header=player?.querySelector<HTMLElement>(":scope > header");const tools = player?.querySelector<HTMLElement>(":scope > .performance-tools"); if (!player) return;playerScrollMargin.value=playerMain.value?.offsetTop||0;player.style.setProperty("--player-header-height",`${header?.offsetHeight||0}px`); if (tools) player.style.setProperty("--performance-tools-bottom", `${tools.getBoundingClientRect().bottom}px`); else player.style.removeProperty("--performance-tools-bottom"); updateStickyAvatar(); }); }
+watch([performanceEditMode, performanceToolsOpen, performanceTool,batchParametersOpen], syncPerformanceToolsBoundary);
 watch(() => props.sourceActive, () => nextTick(() => { playerVirtualizer.value.measure(); syncPerformanceToolsBoundary(); }));
 function toggleDisplaySettings() { performanceSettingsOpen.value = false; displaySettingsOpen.value = !displaySettingsOpen.value; }
 function togglePerformanceSettings() { displaySettingsOpen.value = false; performanceSettingsOpen.value = !performanceSettingsOpen.value; }
@@ -678,7 +679,17 @@ function openStackedPerformanceEditor(message:StoryMessage){brushCopied.value=fa
 function addPerformanceSegment(){commitActivePerformanceSegment();if(performanceSegments.value.length>=MAX_MESSAGE_EFFECT_SEGMENTS)return;performanceSegments.value.push({id:createStoryId("message-effect"),delayMs:0});activePerformanceEffectIndex.value=performanceSegments.value.length-1;loadPerformanceSegment(performanceSegments.value.at(-1)!)}
 function selectPerformanceSegment(index:number){if(index===activePerformanceEffectIndex.value)return;commitActivePerformanceSegment();activePerformanceEffectIndex.value=index;const segment=performanceSegments.value[index];if(segment)loadPerformanceSegment(segment)}
 function setSegmentDelay(index:number,value:number|null){if(index===activePerformanceEffectIndex.value)performanceForm.effectDelayMs=Math.max(0,value||0);else if(performanceSegments.value[index])performanceSegments.value[index].delayMs=Math.max(0,value||0)}
-function removePerformanceSegment(index:number){performanceSegments.value.splice(index,1);activePerformanceEffectIndex.value=Math.max(0,Math.min(activePerformanceEffectIndex.value,performanceSegments.value.length-1));const segment=performanceSegments.value[activePerformanceEffectIndex.value];if(segment)loadPerformanceSegment(segment);else performanceEffectPickerOpen.value=false}
+function removePerformanceSegment(index:number){
+  const layers=performanceSegments.value;
+  if(!layers[index])return;
+  const active=activePerformanceEffectIndex.value;
+  if(index!==active)commitActivePerformanceSegment();
+  layers.splice(index,1);
+  const next=index<active?active-1:Math.min(active,layers.length-1);
+  activePerformanceEffectIndex.value=Math.max(0,next);
+  if(next>=0)loadPerformanceSegment(layers[next]);
+  else performanceEffectPickerOpen.value=false
+}
 function closePerformanceEditor() { stopScreenEffect();editingPerformanceMessage.value = null;performanceEffectPickerOpen.value=false; }
 function setPerformanceAnimation(value: "inherit" | StoryStreamTokenAnimation) { performanceForm.tokenAnimation = value; if (value !== "inherit") performanceForm.streamEnabled = true; }
 function setInteractionEffect(value: "none" | StoryInteractionEffect) { performanceForm.interactionEffect = value; if (value === "none") performanceForm.interactionEmoji = "";else performanceForm.interactionReaction=INTERACTION_DEFAULT_REACTION[value]; }
