@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
 import { reactive } from 'vue';
 import { storyFromLogItems } from '../../web/src/story/model';
@@ -17,6 +18,22 @@ function archive(title='回归故事', count=2):StoryArchive {
 const packed=async(value:StoryArchive)=>Buffer.from(await(await createStoryPackage(value)).arrayBuffer());
 async function open(page:Page){await page.addInitScript(()=>{document.cookie='lorana_tutorial_prompt_seen=1; Path=/; Max-Age=31536000';document.cookie='lorana_tutorial_playback_coach_seen=1; Path=/; Max-Age=31536000';});await page.goto('/story',{waitUntil:'networkidle'});}
 async function load(page:Page,value:StoryArchive){await page.locator('.story-page > input[type=file]').setInputFiles({name:'test.ssp',mimeType:'application/vnd.lorana-tales.story+zip',buffer:await packed(value)});await expect(page.locator('.story-title strong')).toHaveText(value.document.title);}
+
+test('Word download contains actual Chinese lines and author names',async({page})=>{
+  await open(page);
+  const story=archive('中文导出',2);
+  await load(page,story);
+  await page.getByRole('button',{name:'下载与导出',exact:true}).click();
+  const downloading=page.waitForEvent('download',{timeout:15000});
+  await page.getByText('传统 Word',{exact:true}).click();
+  const download=await downloading;
+  expect(download.suggestedFilename()).toBe('中文导出.docx');
+  const doc=unzipSync(readFileSync(await download.path()));
+  const xml=strFromU8(doc['word/document.xml']);
+  expect(xml).toContain('阿洛');
+  expect(xml).toContain('第0条');
+  expect(xml).toContain('第1条');
+});
 
 test('undo restores the image in view after deleting a tall virtual row',async({page})=>{
   await open(page);

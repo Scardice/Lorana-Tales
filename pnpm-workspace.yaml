@@ -14,6 +14,8 @@ overrides:
   "proxy-addr@2": 2.0.8
   "semver@7": 7.8.6
   "follow-redirects@1": 1.16.3
+  "domutils@3": 4.1.2
+  "probe-image-size@7": 7.5.0
 
 allowBuilds:
   '@parcel/watcher': true
