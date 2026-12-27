@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { reactive } from 'vue';
 import { storyFromLogItems } from '../../web/src/story/model';
@@ -17,6 +18,30 @@ const packed=async(value:StoryArchive)=>Buffer.from(await(await createStoryPacka
 async function open(page:Page){await page.addInitScript(()=>{document.cookie='lorana_tutorial_prompt_seen=1; Path=/; Max-Age=31536000';document.cookie='lorana_tutorial_playback_coach_seen=1; Path=/; Max-Age=31536000';});await page.goto('/story',{waitUntil:'networkidle'});}
 async function load(page:Page,value:StoryArchive){await page.locator('.story-page > input[type=file]').setInputFiles({name:'test.ssp',mimeType:'application/vnd.lorana-tales.story+zip',buffer:await packed(value)});await expect(page.locator('.story-title strong')).toHaveText(value.document.title);}
 
+test('undo restores the image in view after deleting a tall virtual row',async({page})=>{
+  await open(page);
+  const story=archive('图片与文字混排',1200);
+  story.assets.set('mark',readFileSync('web/public/lorana-tales-mark.png'));
+  for(let i=0;i<1200;i+=3){
+    story.document.messages[i]={id:'message-'+i,characterId:'alice',time:0,kind:'image',
+      asset:{id:'mark',mime:'image/png',width:64,height:64},alt:'插图'};
+  }
+  await load(page,story);
+  await page.getByRole('button',{name:'专业',exact:true}).click();
+  const search=page.getByPlaceholder('输入台词或角色名');
+  await search.fill('#1081');
+  await search.press('Enter');
+  const row=page.locator('.story-message[data-id="message-1080"]');
+  await expect(row).toBeInViewport();
+  await row.getByRole('button',{name:'消息操作'}).click();
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('menuitem',{name:/删除/}).click();
+  await expect(row).toHaveCount(0);
+  await page.getByLabel('撤销',{exact:true}).click();
+  await expect(row).toBeInViewport();
+  await expect.poll(()=>row.locator('.bubble img').first().evaluate((el:HTMLImageElement)=>el.naturalWidth)).toBeGreaterThan(0);
+});
+
 test('professional search keeps a distant message in view through arrangement and back',async({page})=>{
   await page.setViewportSize({width:1340,height:860});
   await open(page);
@@ -26,6 +51,21 @@ test('professional search keeps a distant message in view through arrangement an
   await search.fill('第9531条');
   await search.press('Enter');
   const target=page.locator('.story-message[data-id="message-9531"]');
+  await expect(target).toBeInViewport();
+  await search.fill('#123');
+  await search.press('Enter');
+  const line=page.locator('.story-message[data-id="message-122"]');
+  await expect(line).toBeInViewport();
+  await page.locator('.studio-inspector').getByText('修改',{exact:true}).click();
+  const area=line.locator('textarea');
+  await area.fill('万条消息里的新台词');
+  await area.press('Enter');
+  await expect(line).toContainText('万条消息里的新台词');
+  await page.getByLabel('撤销',{exact:true}).click();
+  await expect(line).toContainText('第122条');
+  expect(await page.locator('.story-message[data-id]').count()).toBeLessThan(100);
+  await search.fill('#9532');
+  await search.press('Enter');
   await expect(target).toBeInViewport();
   await page.locator('.studio-inspector').getByText('编排',{exact:true}).click();
   await expect(page.locator('.player-message[data-id="message-9531"]')).toBeInViewport();

@@ -7,9 +7,9 @@
 		  <header><div><strong>原始语法</strong><small :class="{ error: rawError }">{{ rawError || (rawPending ? '等待补全当前标签…' : '已实时同步到图形预览') }}</small></div><nav><button @click="downloadRaw">下载语法</button><button class="primary" @click="closeRawEditor">{{ rawContext === 'player' ? '返回演出编辑' : '返回图形编辑' }}</button></nav></header>
 		  <StoryScriptEditor :model-value="rawText" @update:model-value="editRaw" :error="rawError" :focus-request="rawFocusRequest" />
 		</section></Transition>
-		<div class="story-visual"><StoryEditor ref="storyEditor" :professional="professional" :archive="archive" :workspace-epoch="workspaceEpoch" :draft-status="draftStatus" :asset-url="assetUrl" :raw-active="rawOpen && rawContext === 'editor'" :community-notice="communityNotice" :claimable="pageParams.has('key')" @change="onChange" @load="onCloudLoad" @download="download" @legacy-text="downloadLegacyText" @html="downloadPerformanceHtml" @word="downloadWord" @long-image="openLongImageExport" @preview="openArrangement" @raw="toggleRawEditor" @source-message="focusRawMessage" @import="fileInput?.click()" @clear="clearDraft" @sync="syncStorySource" /></div>
+		<div class="story-visual" :inert="playerVisible"><StoryEditor ref="storyEditor" :arranging="playerVisible" :professional="professional" :archive="archive" :workspace-epoch="workspaceEpoch" :draft-status="draftStatus" :asset-url="assetUrl" :raw-active="rawOpen && rawContext === 'editor'" :community-notice="communityNotice" :claimable="pageParams.has('key')" @change="onChange" @load="onCloudLoad" @download="download" @legacy-text="downloadLegacyText" @html="downloadPerformanceHtml" @word="downloadWord" @long-image="openLongImageExport" @preview="openArrangement" @raw="toggleRawEditor" @source-message="focusRawMessage" @import="fileInput?.click()" @clear="clearDraft" @sync="syncStorySource" /></div>
 	  </div>
-	  <StoryPlayer :arrange-on-open="arrangeOnOpen" :anchor-id="anchorId" :draft-status="draftStatus" :show="playerVisible" :archive="archive" :asset-url="assetUrl" :image-export-request="imageExportRequest" :source-active="rawOpen && rawContext === 'player'" :community-notice="communityNotice" @change="onChange" @raw="openRawFromPlayer" @source-message="focusRawMessage" @close="closePlayer" @download="download" @legacy-text="downloadLegacyText" @html="downloadPerformanceHtml" @word="downloadWord" />
+	  <StoryPlayer ref="storyPlayer" :arrange-on-open="arrangeOnOpen" :anchor-id="anchorId" :draft-status="draftStatus" :show="playerVisible" :archive="archive" :asset-url="assetUrl" :image-export-request="imageExportRequest" :source-active="rawOpen && rawContext === 'player'" :community-notice="communityNotice" @change="onChange" @raw="openRawFromPlayer" @source-message="focusRawMessage" @close="closePlayer" @download="download" @legacy-text="downloadLegacyText" @html="downloadPerformanceHtml" @word="downloadWord" />
 	</template>
     <section v-else class="story-page__error"><h2>故事加载失败</h2><p>{{ errorText }}</p><button @click="reloadPage">重试</button></section>
     <input ref="fileInput" hidden type="file" accept=".ssp,.story.txt,text/plain" @change="importFile" />
@@ -23,7 +23,8 @@ import { compressors } from "hyparquet-compressors";
 import { asyncBufferFrom } from "hyperparam";
 import { debounce } from "lodash-es";
 import { createDraftWorkspace } from "../story/draft-workspace";
-import { onBeforeUnmount, onMounted, ref, shallowRef, toRaw } from "vue";
+import { onBeforeUnmount, onMounted, provide, ref, shallowRef, toRaw } from "vue";
+import { createEditHistory, historyKey } from '../story/edit-history';
 import StoryEditor from "~/components/story/StoryEditor.vue";
 import StoryPlayer from "~/components/story/StoryPlayer.vue";
 import StoryScriptEditor from "~/components/story/StoryScriptEditor.vue";
@@ -63,14 +64,24 @@ const saveDraft = debounce(async(value:StoryArchive,generation:number,key:string
   if(generation===draftGeneration)draftStatus.value="本机草稿已保存";
 }catch(error){if(generation===draftGeneration)draftStatus.value="本机草稿保存失败，请下载 SSP 备份";console.error(error)}},500);
 function flushDraft(){void saveDraft.flush();}
-function guardPendingDraft(event:BeforeUnloadEvent){if(storyEditor.value?.hasUnsubmittedText()||(rawOpen.value&&(rawPending.value||rawError.value))||draftStatus.value==="本机草稿待保存"||draftStatus.value==="正在保存本机草稿…"){flushDraft();event.preventDefault();event.returnValue="";}}
+function guardPendingDraft(event:BeforeUnloadEvent){if(storyPlayer.value?.hasUnsavedArrangement()||storyEditor.value?.hasUnsubmittedText()||(rawOpen.value&&(rawPending.value||rawError.value))||draftStatus.value==="本机草稿待保存"||draftStatus.value==="正在保存本机草稿…"){flushDraft();event.preventDefault();event.returnValue="";}}
 function onVisibilityChange(){if(document.visibilityState==="hidden")flushDraft();}
 let loadedAdvancedProject = false;
 
 const assetUrl=assetUrls.resolve;
 function publishCompatibility(){window.dispatchEvent(new CustomEvent('lorana-story-compatibility',{detail:{legacyCompatible:legacyCompatible.value}}))}
 async function discardForLegacy(event:Event){const detail=(event as CustomEvent<{resolve:()=>void;reject:(error:unknown)=>void}>).detail;try{saveDraft.cancel();validateRaw.cancel();await deleteLocalStoryDraft(draftWorkspace.key);draftWorkspace.cleared();legacyCompatible.value=true;publishCompatibility();detail?.resolve()}catch(error){detail?.reject(error)}}
-function onChange(value:StoryArchive,replace=false){if(replace||(archive.value&&archive.value.document.id!==value.document.id)){flushDraft();draftWorkspace.fork()}archive.value=value;assetUrls.prune();legacyCompatible.value=false;publishCompatibility();draftStatus.value="本机草稿待保存";saveDraft(value,++draftGeneration,draftWorkspace.key);if(rawOpen.value&&!applyingRaw){rawText.value=serializeStoryScript(value);rebuildRawMessagePositions()}}
+const storyPlayer=ref<InstanceType<typeof StoryPlayer>>();
+const history=createEditHistory(applyArchive);
+provide(historyKey,history);
+function onChange(value:StoryArchive,replace=false){
+  const before=archive.value;
+  if(replace||before?.document.id!==value.document.id){
+    history.reset();flushDraft();draftWorkspace.fork()
+  }else if(before)history.record(before,value,applyingRaw);
+  applyArchive(value)
+}
+function applyArchive(value:StoryArchive){archive.value=value;assetUrls.prune();legacyCompatible.value=false;publishCompatibility();draftStatus.value="本机草稿待保存";saveDraft(value,++draftGeneration,draftWorkspace.key);if(rawOpen.value&&!applyingRaw){rawText.value=serializeStoryScript(value);rebuildRawMessagePositions()}}
 function reloadPage(){location.reload()}
 const anchorId=ref("");
 const arrangeOnOpen=ref(false);
@@ -114,6 +125,7 @@ function closeRawEditor(){
   return true
 }
 function readyToExport(){
+  if(storyEditor.value?.hasUnsubmittedText()&&!confirm('未发送或未提交的文字不会包含在导出文件中。继续导出已保存的内容吗？'))return false;
   if(!rawOpen.value)return true;
   validateRaw.flush();
   if(!rawError.value&&!rawPending.value)return true;
@@ -138,9 +150,23 @@ function replaceDocument(value:StoryArchive){
 }
 function onCloudLoad(value:StoryArchive){onChange(value,true)}
 async function importFile(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];if(!file||!archive.value)return;try{if(file.name.toLowerCase().endsWith('.ssp')){replaceDocument(await readStoryPackage(file));return}const text=await file.text();if(/<story\s|<role\s|<msg\s/.test(text)){replaceDocument(parseStoryScript(text,rawParseBase()));return}const parsed=logMan.parse(await applyRKey(text));if(!parsed)throw new Error('无法识别该文件；请使用旧版染色器日志、SSP 或 Lorana Tales Story Language');const assets=new Map<string,Uint8Array>();replaceDocument({document:storyFromLogItems(parsed.items,[...parsed.charInfo.values()],{title:file.name.replace(/\.[^.]+$/,''),assets}),assets})}catch(error){alert(error instanceof Error?error.message:'导入失败')}finally{input.value=''}}
-async function clearDraft(){if(!confirm('确定删除这个故事在本浏览器保存的全部修改吗？'))return;if(!confirm('再次确认：此操作无法从浏览器恢复，已下载 SSP 不受影响。'))return;saveDraft.cancel();draftGeneration+=1;await deleteLocalStoryDraft(draftWorkspace.key);draftWorkspace.cleared();archive.value=await loadRemote();workspaceEpoch.value+=1;assetUrls.prune();draftStatus.value='本机草稿已清除';sourceFingerprint=storyFingerprint(archive.value);legacyCompatible.value=!loadedAdvancedProject;publishCompatibility()}
+async function clearDraft(){if(!confirm('确定删除这个故事在本浏览器保存的全部修改吗？'))return;if(!confirm('再次确认：此操作无法从浏览器恢复，已下载 SSP 不受影响。'))return;saveDraft.cancel();draftGeneration+=1;await deleteLocalStoryDraft(draftWorkspace.key);draftWorkspace.cleared();archive.value=await loadRemote();history.reset();workspaceEpoch.value+=1;assetUrls.prune();draftStatus.value='本机草稿已清除';sourceFingerprint=storyFingerprint(archive.value);legacyCompatible.value=!loadedAdvancedProject;publishCompatibility()}
 async function syncStorySource(payload:{record:{client:string;data:string;name?:string;updated_at?:string};sourceKey:string;sourceRevision?:string;expectedDocument:StoryArchive["document"]}){if(!archive.value||toRaw(archive.value.document)!==payload.expectedDocument||archive.value.document.source.key!==payload.sourceKey)return;const original=archive.value,workspace=draftWorkspace.key;try{let text='';if(payload.record.client==='Parquet'){const bytes=Uint8Array.from(atob(payload.record.data),c=>c.charCodeAt(0));const file=await asyncBufferFrom({file:new File([bytes],'source.parquet'),byteLength:bytes.byteLength});const rows=await parquetReadObjects({file,compressors});text=JSON.stringify({items:rows.map(row=>({...row,id:Number(row.id),time:Number(row.time),commandId:Number(row.commandId)})),version:105})}else{text=strFromU8(unzlibSync(Uint8Array.from(atob(payload.record.data),c=>c.charCodeAt(0))))}const parsed=logMan.parse(await applyRKey(text));if(archive.value!==original||draftWorkspace.key!==workspace)return;if(!parsed)throw new Error('源日志无法解析');const assets=new Map<string,Uint8Array>();const incoming=storyFromLogItems(parsed.items,[...parsed.charInfo.values()],{title:payload.record.name,sourceKey:payload.sourceKey,sourceRevision:payload.record.updated_at||payload.sourceRevision,assets});const merged=mergeStorySource(archive.value.document,incoming);onChange({document:merged.document,assets:new Map([...archive.value.assets,...assets])})}catch(error){if(archive.value===original&&draftWorkspace.key===workspace)alert(error instanceof Error?error.message:'同步源日志失败')}}
-function saveShortcut(event:KeyboardEvent){if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();download()}}
+function saveShortcut(event:KeyboardEvent){
+  if(event.defaultPrevented||event.isComposing||event.altKey||!(event.ctrlKey||event.metaKey))return;
+  const key=event.key.toLowerCase();
+  if(key==='s'){
+    event.preventDefault();
+    if(storyPlayer.value?.hasUnsavedArrangement()){alert('请先保存当前编排或结束录制，再下载 SSP。');return}
+    download();return
+  }
+  if(!archive.value||rawOpen.value||!['z','y'].includes(key))return;
+  if(event.target instanceof HTMLElement && (event.target.isContentEditable||event.target.closest('input,textarea,select,[role=textbox]')))return;
+  if(playerVisible.value&&!storyPlayer.value?.canRestore())return;
+  if(document.querySelector('[aria-modal=true],.account-overlay,.settings-modal,.performance-modal,.character-modal,.message-edit-sheet,.settings-panel,.tutorial-center,.palette-modal,.image-viewer'))return;
+  event.preventDefault();
+  history.move(archive.value,key==='y'||event.shiftKey)
+}
 
 onMounted(async()=>{window.addEventListener('keydown',saveShortcut);window.addEventListener("pagehide",flushDraft);window.addEventListener("beforeunload",guardPendingDraft);document.addEventListener("visibilitychange",onVisibilityChange);window.addEventListener('lorana-story-discard-for-legacy',discardForLegacy);try{archive.value=await loadRemote();sourceFingerprint=storyFingerprint(archive.value);legacyCompatible.value=!loadedAdvancedProject;const draft=await loadLocalStoryDraft(draftWorkspace.restoreKey);if(draft){const normalized={...draft,document:normalizeStoryDocument(draft.document)};if(storyFingerprint(normalized)!==sourceFingerprint&&confirm('检测到这个故事在当前浏览器保存的修改，是否恢复？')){archive.value=normalized;legacyCompatible.value=false;if(draftWorkspace.key!==draftWorkspace.restoreKey){await saveLocalStoryDraft(draftWorkspace.key,normalized);draftWorkspace.saved(draftWorkspace.key)}}}publishCompatibility()}catch(error){console.error(error);errorText.value=error instanceof Error?error.message:'无法加载故事';archive.value=undefined}finally{loading.value=false}});
 onBeforeUnmount(()=>{window.removeEventListener('keydown',saveShortcut);window.removeEventListener('lorana-story-discard-for-legacy',discardForLegacy);flushDraft();window.removeEventListener("pagehide",flushDraft);window.removeEventListener("beforeunload",guardPendingDraft);document.removeEventListener("visibilitychange",onVisibilityChange);validateRaw.cancel();assetUrls.dispose()});

@@ -171,7 +171,7 @@ test.describe("Lorana Tales story editor", () => {
 		await page.waitForTimeout(300);
 		await expect(performanceModal.getByRole("button", { name: "关闭消息演出编排" })).toBeVisible();
 		await expect(performanceModal.getByRole("button", { name: "清除编排" })).toBeVisible();
-		await expect(performanceModal.getByRole("button", { name: "保存" })).toBeVisible();
+		await expect(performanceModal.getByRole("button", { name: "保存", exact: true })).toBeVisible();
 		await performanceModal.getByRole("button", { name: "添加一段" }).click();
 		await performanceModal.getByRole("button", { name: "选择特效" }).click();
 		const effectSelectionModal = page.locator(".effect-selection-modal");
