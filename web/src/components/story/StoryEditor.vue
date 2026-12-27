@@ -154,7 +154,7 @@
 
     <Teleport to="body"><Transition name="modal-fade"><div v-if="characterOverviewOpen" class="character-overview" @click.self="characterOverviewOpen=false"><section><header><div><strong>角色总览</strong><small>{{ document.characters.length }} 个角色</small></div><button aria-label="关闭角色总览" @click="characterOverviewOpen=false">✕</button></header><div class="character-overview__list"><article v-for="item in document.characters" :key="item.id" :style="roleStyle(item)" :class="{ 'is-locked': item.isNarrator }" @click="!item.isNarrator&&openCharacter(item)"><span class="character-avatar"><img v-if="avatar(item)" :src="avatar(item)" alt="" /><i v-else>{{ item.name.slice(0,1) }}</i></span><div class="overview-summary"><strong>{{ item.name }}</strong><small>{{ item.isNarrator?'默认旁白':`${positionText(item)}${item.imUserId?` · ${item.imUserId}`:''}` }}</small></div><div class="overview-fields" @click.stop><label><span>角色名</span><input :value="item.name" :disabled="item.isNarrator" @change="renameOverviewCharacter(item,$event)" /></label><label><span>位置</span><select :value="item.position==='narrator'&&item.narratorAvatar?'narrator-avatar':item.position" :disabled="item.isNarrator" @change="positionOverviewCharacter(item,$event)"><option value="left">左侧</option><option value="right">右侧</option><option value="narrator">旁白（无头像）</option><option value="narrator-avatar">旁白（有头像）</option></select></label><small>{{ item.imUserId ? `身份 ${item.imUserId}` : item.isNarrator ? '系统内置角色' : '未记录平台身份' }}</small></div><button v-if="!item.isNarrator" class="overview-edit" aria-label="编辑角色" @click.stop="openCharacter(item)">编辑</button><span v-else class="overview-default">默认</span></article><button class="character-overview__add" @click="newCharacter"><span class="character-avatar character-avatar--add">＋</span><span><strong>新增角色</strong><small>创建左右或旁白角色</small></span></button></div></section></div></Transition></Teleport>
 
-	<Teleport to="body"><Transition name="modal-pop"><div v-if="mediaUrlOpen" class="palette-modal media-url-modal" @click.self="mediaUrlOpen=false"><section><header><div><strong>添加远程资源</strong><small>验证后直接引用，不会保存到服务端</small></div><button @click="mediaUrlOpen=false">✕</button></header><div class="media-kind"><button :class="{active:mediaKind==='image'}" @click="mediaKind='image'">图片</button><button :class="{active:mediaKind==='audio'}" @click="mediaKind='audio'">语音</button></div><label><span>HTTPS 链接</span><input v-model.trim="mediaUrl" type="url" inputmode="url" placeholder="https://example.com/media" @keydown.enter="acceptShortcut($event) && addRemoteMedia()" /></label><p v-if="mediaError" class="form-error">{{ mediaError }}</p><footer><button @click="mediaUrlOpen=false">取消</button><button class="primary" :disabled="mediaSaving||!mediaUrl" @click="addRemoteMedia">{{ mediaSaving?'正在验证…':'验证并添加' }}</button></footer></section></div></Transition></Teleport>
+	<Teleport to="body"><Transition name="modal-pop"><div v-if="mediaUrlOpen" class="palette-modal media-url-modal" @click.self="mediaUrlOpen=false"><section><header><div><strong>添加远程资源</strong><small>验证后直接引用，不会保存到服务端</small></div><button @click="mediaUrlOpen=false">✕</button></header><div class="media-kind"><button :disabled="mediaSaving" :class="{active:mediaKind==='image'}" @click="mediaKind='image'">图片</button><button :disabled="mediaSaving" :class="{active:mediaKind==='audio'}" @click="mediaKind='audio'">语音</button></div><label><span>HTTPS 链接</span><input v-model.trim="mediaUrl" :readonly="mediaSaving" type="url" inputmode="url" placeholder="https://example.com/media" @keydown.enter="acceptShortcut($event) && addRemoteMedia()" /></label><p v-if="mediaError" class="form-error">{{ mediaError }}</p><footer><button @click="mediaUrlOpen=false">取消</button><button class="primary" :disabled="mediaSaving||!mediaUrl" @click="addRemoteMedia">{{ mediaSaving?'正在验证…':'验证并添加' }}</button></footer></section></div></Transition></Teleport>
 
     <Teleport to="body"><Transition name="modal-pop"><div v-if="editingCharacter" class="character-modal" :class="{'character-modal--batch':batchImportEditingSourceId}" @click.self="closeCharacterEditor">
       <form @submit.prevent="saveCharacter">
@@ -504,8 +504,11 @@ function enterArrangement(){
   const visible=Array.from(messageList.value?.querySelectorAll<HTMLElement>('article[data-id]')||[]).filter(el=>box&&el.getBoundingClientRect().bottom>box.top&&el.getBoundingClientRect().top<box.bottom);
   emit('preview',currentLine.value?.id||visible[0]?.dataset.id||'')
 }
+function useEditingSheet(){
+  return globalThis.matchMedia('(max-width:650px), (pointer:coarse) and (max-height:510px)').matches
+}
 // Keep drafts for temporarily removed messages until restored, discarded or the workspace changes.
-function startEdit(message:StoryMessage){if(editingId.value===message.id)return;if(editingId.value)stashEdit();message=replyMessage(message.id)||message;const selector=`[data-id="${globalThis.CSS.escape(message.id)}"] .bubble`;editingBubbleWidth.value=Math.ceil(root.value?.querySelector<HTMLElement>(selector)?.getBoundingClientRect().width||0);focusId.value=message.id;const held=pendingEdits.get(message.id);pendingEdits.delete(message.id);actionMenuId.value='';editingId.value=message.id;editText.value=message.kind==='audio'?message.caption||'':message.kind==='image'?message.alt||'':message.text;editCharacterId.value=message.characterId;if(held){editText.value=held.text;if(character(held.characterId))editCharacterId.value=held.characterId}mobileEditing.value=message.kind==='image'||globalThis.matchMedia('(max-width:650px)').matches;nextTick(()=>{const area=root.value?.querySelector<HTMLTextAreaElement>(`[data-id="${globalThis.CSS.escape(message.id)}"] textarea`);if(area){area.style.height='auto';area.style.height=`${Math.min(420,area.scrollHeight)}px`;area.focus()}else (mobileEditArea.value??editArea.value?.[0])?.focus()})}
+function startEdit(message:StoryMessage){if(editingId.value===message.id)return;if(editingId.value)stashEdit();message=replyMessage(message.id)||message;const selector=`[data-id="${globalThis.CSS.escape(message.id)}"] .bubble`;editingBubbleWidth.value=Math.ceil(root.value?.querySelector<HTMLElement>(selector)?.getBoundingClientRect().width||0);focusId.value=message.id;const held=pendingEdits.get(message.id);pendingEdits.delete(message.id);actionMenuId.value='';editingId.value=message.id;editText.value=message.kind==='audio'?message.caption||'':message.kind==='image'?message.alt||'':message.text;editCharacterId.value=message.characterId;if(held){editText.value=held.text;if(character(held.characterId))editCharacterId.value=held.characterId}mobileEditing.value=message.kind==='image'||useEditingSheet();nextTick(()=>{const area=root.value?.querySelector<HTMLTextAreaElement>(`[data-id="${globalThis.CSS.escape(message.id)}"] textarea`);if(area){area.style.height='auto';area.style.height=`${Math.min(420,area.scrollHeight)}px`;area.focus()}else (mobileEditArea.value??editArea.value?.[0])?.focus()})}
 function resizeTextArea(event:Event){const area=event.target as HTMLTextAreaElement;area.style.height='auto';area.style.height=`${Math.min(420,area.scrollHeight)}px`}
 function cancelEdit(){sheetEmojiTarget.value='';editingId.value='';editText.value='';editCharacterId.value='';editingBubbleWidth.value=0;mobileEditing.value=false}
 const mobileEditArea=ref<HTMLTextAreaElement>(),mobileInsertArea=ref<HTMLTextAreaElement>();
@@ -565,7 +568,7 @@ function dismissInsert(){
 }
 function openInsert(id:string,direction:'above'|'below'){
   if(insertTarget.value&&!dismissInsert())return;
-  insertionSession++;insertTarget.value=id;insertDirection.value=direction;insertBatch.value=false;insertDraft.value='';mobileInsert.value=globalThis.matchMedia('(max-width:650px)').matches;desktopInsert.value=!mobileInsert.value;nextTick(()=>(mobileInsertArea.value??insertArea.value?.[0])?.focus())}function openBatchInsert(id:string){if(insertTarget.value&&!dismissInsert())return;actionMenuId.value='';insertionSession++;insertTarget.value=id;insertDirection.value='below';batchPath.push({id,side:'below'});insertBatch.value=true;insertDraft.value='';mobileInsert.value=false;desktopInsert.value=false;nextTick(()=>composerInput.value?.focus())}function cancelInsert(){insertionSession++;batchPath.length=0;sheetEmojiTarget.value='';insertTarget.value='';insertDraft.value='';insertBatch.value=false;desktopInsert.value=false;mobileInsert.value=false}
+  insertionSession++;insertTarget.value=id;insertDirection.value=direction;insertBatch.value=false;insertDraft.value='';mobileInsert.value=useEditingSheet();desktopInsert.value=!mobileInsert.value;nextTick(()=>(mobileInsertArea.value??insertArea.value?.[0])?.focus())}function openBatchInsert(id:string){if(insertTarget.value&&!dismissInsert())return;actionMenuId.value='';insertionSession++;insertTarget.value=id;insertDirection.value='below';batchPath.push({id,side:'below'});insertBatch.value=true;insertDraft.value='';mobileInsert.value=false;desktopInsert.value=false;nextTick(()=>composerInput.value?.focus())}function cancelInsert(){insertionSession++;batchPath.length=0;sheetEmojiTarget.value='';insertTarget.value='';insertDraft.value='';insertBatch.value=false;desktopInsert.value=false;mobileInsert.value=false}
 function insertionIndex(messages:StoryMessage[]){
   if(hiddenAnchor.value)throw new Error('插入点已隐藏，请先调整过滤条件。');
   if(!insertTarget.value)return messages.length;
@@ -634,37 +637,65 @@ function placeMedia(destination:ReturnType<typeof mediaDestination>,message:Stor
   else if(target)cancelInsert();
   nextTick(()=>scrollToMessage(message.id,target?'center':'end'))
 }
+type MediaDestination = ReturnType<typeof mediaDestination>;
+// Prepare files concurrently. Only serialize insertion at the same cursor.
+// An older batch can finish independently after the user changes sessions.
+let uploadQueue:{cursor:MediaDestination;tail:Promise<void>}|undefined;
+function reserveUpload(dest:MediaDestination){
+  const point=uploadQueue?.cursor;
+  if(!point||point.session!==dest.session||point.context!==dest.context||
+    point.target!==dest.target||point.side!==dest.side){
+    uploadQueue={cursor:dest,tail:Promise.resolve()}
+  }
+  const queue=uploadQueue!;
+  const previous=queue.tail;
+  let release!:()=>void;
+  queue.tail=new Promise<void>(resolve=>{release=resolve});
+  return {queue,previous,release}
+}
 async function addLocalMedia(event:Event,kind:'image'|'audio'){
   const input=event.target as HTMLInputElement,file=input.files?.[0];
   if(!file)return;
   input.value='';
   const dest=mediaDestination(),name=kind==='image'?'图片':'语音';
   const task=beginUploadTask(file,kind);
+  const {queue,previous,release}=reserveUpload(dest);
   try{
-    const {asset,bytes}=await prepareUploadedMedia(file,kind,task);
+    const [,result]=await Promise.allSettled([previous,prepareUploadedMedia(file,kind,task)]);
+    if(result.status==='rejected')throw result.reason;
+    const {asset,bytes}=result.value;
     if(dest.context!==editorContext){finishUploadTask(task,'文档已切换，未插入'+name,'error');return}
     const common={id:createStoryId('message'),characterId:dest.role,asset,time:0,locallyInserted:true,sourceFingerprint:''};
-    placeMedia(dest,kind==='image'?{...common,kind,alt:file.name}:{...common,kind,alt:'语音'},bytes);
+    placeMedia({...queue.cursor,role:dest.role},kind==='image'?{...common,kind,alt:file.name}:{...common,kind,alt:'语音'},bytes);
+    if(dest.batch)queue.cursor={...dest,target:common.id,side:'below'};
     finishUploadTask(task,name+'已添加')
   }catch(error){finishUploadTask(task,error instanceof Error?error.message:name+'上传失败','error')}
+  finally{release()}
 }
 function addImage(event:Event){return addLocalMedia(event,'image')}
 function addAudio(event:Event){return addLocalMedia(event,'audio')}
+let linkDialogVersion=0;
+watch(mediaUrlOpen,()=>{
+  linkDialogVersion++;
+  mediaSaving.value=false;
+},{flush:'sync'});
 function openMediaUrl(){mediaUrl.value='';mediaError.value='';mediaKind.value='image';mediaUrlOpen.value=true}
 function validateRemoteMedia(url:string,kind:'image'|'audio'):Promise<number>{return new Promise((resolve,reject)=>{let parsed:URL;try{parsed=new URL(url)}catch{reject(new Error('链接格式无效'));return}if(parsed.protocol!=='https:'&&parsed.protocol!=='http:'){reject(new Error('只允许 HTTP 或 HTTPS 链接'));return}let done=false;const finish=(error?:Error,duration=0)=>{if(done)return;done=true;clearTimeout(timer);error?reject(error):resolve(duration)};const timer=setTimeout(()=>finish(new Error('资源验证超时或链接不可访问')),15000);if(kind==='image'){const image=new Image();image.onload=()=>finish();image.onerror=()=>finish(new Error('图片链接无效或已经失效'));image.src=parsed.toString()}else{const audio=globalThis.document.createElement('audio');audio.preload='metadata';audio.onloadedmetadata=()=>finish(undefined,Number.isFinite(audio.duration)?Math.round(audio.duration*1000):0);audio.onerror=()=>finish(new Error('语音链接无效、格式不支持或已经失效'));audio.src=parsed.toString();audio.load()}})}
 async function addRemoteMedia(){
-  const dest=mediaDestination(),kind=mediaKind.value;
+  if(mediaSaving.value||!mediaUrlOpen.value)return;
+  const dest=mediaDestination(),kind=mediaKind.value,version=linkDialogVersion;
+  const active=()=>dest.context===editorContext&&version===linkDialogVersion&&mediaUrlOpen.value;
   mediaError.value='';mediaSaving.value=true;
   try{
     const url=new URL(mediaUrl.value).toString();
     const durationMs=await validateRemoteMedia(url,kind);
-    if(dest.context!==editorContext||!mediaUrlOpen.value)return;
+    if(!active())return;
     const asset:StoryAssetRef={id:url,mime:kind==='audio'?'audio/*':'image/*',name:kind==='audio'?'远程语音':'远程图片',sourceUrl:url,external:true};
     const common={id:createStoryId('message'),characterId:dest.role,time:0,locallyInserted:true,sourceFingerprint:'',asset};
     placeMedia(dest,kind==='audio'?{...common,kind,alt:'语音',durationMs:durationMs||undefined}:{...common,kind,alt:'图片'});
     mediaUrlOpen.value=false
-  }catch(error){if(dest.context===editorContext)mediaError.value=error instanceof Error?error.message:'资源链接验证失败'}
-  finally{if(dest.context===editorContext)mediaSaving.value=false}
+  }catch(error){if(active())mediaError.value=error instanceof Error?error.message:'资源链接验证失败'}
+  finally{if(active())mediaSaving.value=false}
 }
 function removeSelected(id:string){if(!visibleIndex.value.has(id))return;const ids=selected.has(id)?visibleSelection():new Set([id]);if(!confirm(`确定删除 ${ids.size} 条消息吗？`))return;update(a=>{a.document.messages=a.document.messages.filter(m=>!ids.has(m.id));repairStoryReferences(a.document)});selected.clear()}
 function deleteSelection(){const ids=visibleSelection();if(!ids.size||!confirm(`确定批量删除 ${ids.size} 条消息吗？`))return;update(a=>{a.document.messages=a.document.messages.filter(message=>!ids.has(message.id));repairStoryReferences(a.document)});selected.clear();moveMode.value=false;nextTick(()=>messageVirtualizer.value.measure())}

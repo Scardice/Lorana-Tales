@@ -116,6 +116,9 @@ let fullHeight = window.innerHeight;
 // Browsers that resize the layout viewport report the keyboard-reduced height
 // even on the first frame after a rotation. Keep the unoccluded size per axis.
 let previousAxis: { width: number; height: number } | null = null;
+// The first landscape measurement may already include a resized keyboard.
+// Track its low point separately from the estimated, unobstructed height.
+let compactLow = 0;
 function setCompactMode(mode: string) {
 	compactMode = mode;
 	if (mode) document.documentElement.dataset.compactView = mode;
@@ -156,7 +159,9 @@ function syncVisualViewport() {
 	if (pressedControl !== null) { layoutPending = true; return; }
 	layoutPending = false;
 	const viewport = window.visualViewport;
-	const keyboardOpen = !!viewport && window.innerHeight - viewport.height > 120;
+	const landscape = window.innerWidth >= 540 && window.innerHeight <= 510;
+	const keyboardOpen = !!viewport && viewport.scale === 1 &&
+		window.innerHeight - viewport.height > (landscape ? 48 : 120);
 	const height = keyboardOpen ? viewport!.height : window.innerHeight;
 	const field = document.activeElement;
 	const editing = field?.closest(".story-editor") && field.matches("input,textarea,[contenteditable=true]");
@@ -168,14 +173,20 @@ function syncVisualViewport() {
 			// Browser chrome can subtract a different amount in each orientation.
 			// Seed the new axis from the previous width, not the occluded height.
 			const rotated = (compactWidth < fullHeight) !== (window.innerWidth < window.innerHeight);
-			fullHeight = rotated || compactMode ? compactWidth : window.innerHeight;
+			fullHeight = rotated && compactMode ? compactWidth : window.innerHeight;
 		}
 		previousAxis = prior;
 		compactWidth = window.innerWidth;
+		compactLow = 0;
 	}
 	fullHeight = Math.max(fullHeight, window.innerHeight);
-	const shortLandscape = window.innerWidth >= 540 && height <= 280;
-	const compact = keyboardOpen || (height < 510 && fullHeight - height > (shortLandscape ? 48 : 80));
+	// Browser controls can consume over 80px even after the keyboard closes.
+	// Require a real rebound, not just a momentary focus change on a tap.
+	if (landscape && !keyboardOpen && compactLow && height - compactLow > 48 && height >= fullHeight * .72) {
+		fullHeight = height;
+	}
+	const compact = keyboardOpen || (height < 510 && fullHeight - height > (landscape ? 48 : 80));
+	compactLow = compact && !keyboardOpen ? Math.min(compactLow || height, height) : 0;
 	if (!compact) setCompactMode("");
 	else if (field && editing && !compactMode) setCompactMode(field.closest(".composer") ? "compose" : "edit");
 	document.documentElement.toggleAttribute("data-short-wide", height <= 510 && window.innerWidth >= 540);
