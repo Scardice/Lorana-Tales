@@ -27,6 +27,9 @@ html:has(.editor-router--story, .editor-router--playback) {
     .history-tools button span{display:none}
     .story-editor .story-save-status .pending-manage{padding:4px 7px;font-size:12px;color:var(--focus-color)}
     .draft-manager.settings-modal>section {
+      box-sizing:border-box;padding:clamp(12px,4vw,20px)!important;
+      >header{position:sticky;top:0;z-index:1;background:var(--panel-surface);padding:0 0 8px;border-bottom:1px solid var(--control-border)}
+      >article{background:var(--soft-surface);padding:14px;border-left:3px solid var(--focus-color)}
       width:min(480px,100%);max-height:var(--app-visual-height,100dvh);height:auto;
       display:flex;flex-direction:column;align-items:stretch;overflow-y:auto;gap:10px;
       >header,article div{display:flex;align-items:center;gap:8px;justify-content:space-between}
@@ -155,7 +158,7 @@ html:has(.editor-router--story, .editor-router--playback) {
       .story-editor main,.player{scroll-behavior:auto}
     }
     @media(max-width:979px){
-      @at-root html[data-compact-view]:has(.editor-router--story) body:has(.story-editor :is(.studio-jump input,.story-composer-input,.bubble textarea,.dock-fold):focus) {
+      @at-root html[data-compact-view]:has(.editor-router--story) body:has(.story-editor) {
         .editor-router--story{grid-template-rows:minmax(0,1fr)}
         .global-upperbar,.global-workbar,.story-community-watermark{display:none!important}
         .story-editor .studio-inspector,.story-editor .story-save-status,.story-editor .composer{position:relative;z-index:10002}
@@ -165,10 +168,10 @@ html:has(.editor-router--story, .editor-router--playback) {
         }
         .story-editor .studio-inspector{padding:2px 5px;gap:2px}
         .story-editor .studio-inspector button{min-height:34px}
-        .story-editor:has(.studio-jump input:focus,.dock-fold:focus) .story-save-status{display:none}
-        .story-editor:has(.story-composer-input:focus) .studio-inspector{display:none}
-        .story-editor .character-dock{position:relative;z-index:10001}
-        .story-editor:has(.story-composer-input:focus) .story-save-status:not(:has(.pending-edit)){display:none}
+        .story-editor .story-save-status:not(:has(.pending-edit)){display:none}
+        @at-root html[data-compact-view="compose"] .editor-router--story .story-editor .studio-inspector{display:none}
+        .story-editor .character-dock{position:relative;z-index:10001;transition:none!important}
+        .story-editor .studio-inspector .studio-jump{margin:0}
       }
     }
     --studio-track:color-mix(in srgb,var(--control-text) 27%,var(--control-bg));
@@ -472,8 +475,8 @@ html:has(.editor-router--story, .editor-router--playback) {
       .workspace-page.documents-page .welcome-card h2{font-size:16px;margin:0}
       .workspace-page.documents-page .welcome-card button{width:auto;margin-left:auto}
       .workspace-page.documents-page .document-actions button{min-height:40px}
-      .story-editor:has(.composer textarea:focus) .character-dock:not(.character-dock--expanded){height:65px}
-      .story-editor:has(.composer textarea:focus) .characters button{padding-block:0}
+
+
       .studio-inspector>strong small{display:none}
       .player .player-header-actions button.record::before{display:none}
       .raw-pane header{gap:5px}
@@ -491,7 +494,7 @@ html:has(.editor-router--story, .editor-router--playback) {
       .global-workbar .story-title small{display:block;white-space:nowrap;margin-left:auto;font-size:10px;max-width:50vw}
       .global-workbar .story-title>div{min-width:0}
       .story-community-watermark{display:none}
-      .story-editor:has(.composer textarea:focus) .studio-inspector{display:none}
+
       .message-edit-sheet textarea,.composer textarea,.settings-modal input,.character-modal input{font-size:16px}
       .player>header .player-header-actions button{flex:1 0 auto}
       .player .performance-tools>nav button{flex:1 0 21%;white-space:nowrap}

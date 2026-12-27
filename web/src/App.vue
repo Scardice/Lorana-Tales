@@ -108,11 +108,54 @@ function applyBranding() {
 	favicon.href = config.value.faviconUrl;
 }
 
+// The keyboard may blur an input between pointerdown and click. Retain the
+// compact layout until the viewport recovers, even when focus moves to a button.
+let compactMode = "";
+let compactWidth = window.innerWidth;
+let fullHeight = window.innerHeight;
+let layoutPending = false;
+let pressedControl: number | null = null;
+let releaseFrame = 0;
+function holdControlLayout(event: PointerEvent) {
+	if (event.isPrimary && event.target instanceof Element && event.target.closest(".story-editor button,.player button")) {
+		cancelAnimationFrame(releaseFrame);
+		pressedControl = event.pointerId;
+	}
+}
+function releaseControlLayout(event: PointerEvent) {
+	if (event.pointerId !== pressedControl) return;
+	releaseFrame = requestAnimationFrame(() => {
+		pressedControl = null;
+		if (layoutPending) syncVisualViewport();
+	});
+}
+function resetControlLayout() {
+	cancelAnimationFrame(releaseFrame);
+	pressedControl = null;
+	syncVisualViewport();
+}
 function syncVisualViewport() {
+	if (pressedControl !== null) { layoutPending = true; return; }
+	layoutPending = false;
 	const viewport = window.visualViewport;
 	const keyboardOpen = !!viewport && window.innerHeight - viewport.height > 120;
 	const height = keyboardOpen ? viewport!.height : window.innerHeight;
-	document.documentElement.toggleAttribute("data-compact-view", height < 510 || keyboardOpen);
+	const field = document.activeElement;
+	const editing = field?.closest(".story-editor") && field.matches("input,textarea,[contenteditable=true]");
+	if (Math.abs(window.innerWidth - compactWidth) > 80) {
+		compactWidth = window.innerWidth;
+		fullHeight = window.innerHeight;
+		compactMode = "";
+	}
+	fullHeight = Math.max(fullHeight, window.innerHeight);
+	const compact = keyboardOpen || (height < 510 && fullHeight - height > 80);
+	if (!compact) compactMode = "";
+	if (compact && field && editing && !compactMode) {
+		compactWidth = window.innerWidth;
+		compactMode = field.closest(".composer") ? "compose" : "edit";
+	}
+	if (compactMode) document.documentElement.dataset.compactView = compactMode;
+	else delete document.documentElement.dataset.compactView;
 	document.documentElement.style.setProperty("--studio-view-top", keyboardOpen ? Math.round(viewport!.offsetTop)+"px" : "0px");
 	document.documentElement.style.setProperty("--app-visual-height", `${Math.round(height)}px`);
 }
@@ -151,6 +194,10 @@ async function closeLegacyLinkHint() {
 onMounted(async () => {
 	syncVisualViewport();
 	window.addEventListener("resize", syncVisualViewport);
+	window.addEventListener("pointerdown", holdControlLayout, true);
+	window.addEventListener("pointerup", releaseControlLayout, true);
+	window.addEventListener("pointercancel", releaseControlLayout, true);
+	window.addEventListener("blur", resetControlLayout);
 	window.visualViewport?.addEventListener("resize", syncVisualViewport);
 	window.visualViewport?.addEventListener("scroll", syncVisualViewport);
 	window.addEventListener("lorana-story-compatibility", ((event: CustomEvent<{ legacyCompatible?: boolean }>) => { legacyCompatible.value = event.detail?.legacyCompatible !== false; }) as EventListener);
@@ -173,6 +220,12 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
 	window.removeEventListener("resize", syncVisualViewport);
+	window.removeEventListener("pointerdown", holdControlLayout, true);
+	window.removeEventListener("pointerup", releaseControlLayout, true);
+	window.removeEventListener("pointercancel", releaseControlLayout, true);
+	window.removeEventListener("blur", resetControlLayout);
+	cancelAnimationFrame(releaseFrame);
+	delete document.documentElement.dataset.compactView;
 	window.visualViewport?.removeEventListener("resize", syncVisualViewport);
 	window.visualViewport?.removeEventListener("scroll", syncVisualViewport);
 	window.removeEventListener("lorana-open-tutorials", openTutorials);

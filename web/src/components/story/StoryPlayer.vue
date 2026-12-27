@@ -572,6 +572,13 @@ function applyBatchPerformance() { if (!performanceSelection.size) return; updat
 const rangePick=ref(false);
 let selectionAnchor='';
 watch(()=>performanceSelection.size,size=>{if(!size){rangePick.value=false;selectionAnchor=''}});
+watch(playbackMessages,messages=>{
+  if(!performanceSelection.size&&!rangeStartId.value)return;
+  const visible=new Set(messages.map(m=>m.id));
+  for(const id of performanceSelection)if(!visible.has(id))performanceSelection.delete(id);
+  if(!visible.has(selectionAnchor)){rangePick.value=false;selectionAnchor=''}
+  if(!visible.has(rangeStartId.value))rangeStartId.value=''
+});
 watch(performanceTool,(tool,previous)=>{
   if(previous==='preview'){stopTimers();streamedMessageId.value='';streamedTokens.value=[];phase.value='idle'}
   if(tool!=='multi'){selectionAnchor='';rangePick.value=false;performanceSelection.clear()}
@@ -646,7 +653,20 @@ const nextArrangement=computed(()=>{
 });
 let initialArrangement='';
 function arrangementSnapshot(){
-  return JSON.stringify([performanceForm,performanceSegments.value])
+  // Compare the effective segments rather than whichever tab the user last inspected.
+  const f=performanceForm;
+  const layers=performanceSegments.value.map((s,i)=>i===activePerformanceEffectIndex.value?currentPerformanceSegment(s.id):s);
+  return JSON.stringify([
+    f.durationMs,f.streamEnabled,f.tokenDelays,f.tokenGroups,
+    f.imagePreviewEnabled&&[f.imageOpenAfterMs,f.imageDurationMs],
+    f.audioPlaybackEnabled&&f.audioMaxDurationMs,f.replyPreviewEnabled&&f.replyPreviewDurationMs,
+    f.characterState!=='unchanged'&&[f.characterStateTargetId,f.characterState,f.characterStateLabel],
+    layers.filter(s=>s.textAnimation||s.screen||s.interaction).map(s=>[
+      s.delayMs,s.textAnimation,
+      s.screen&&[s.screen.effect,s.screen.color??'auto',s.screen.durationMs??1200,s.screen.speedPercent??100,s.screen.repeat??1],
+      s.interaction&&[s.interaction.effect,s.interaction.targetCharacterId||'',s.interaction.emoji||'',s.interaction.reaction??'stagger',s.interaction.color??'auto',s.interaction.speedPercent??100]
+    ])
+  ])
 }
 function dismissArrangement(){
   if(initialArrangement!==arrangementSnapshot()&&!confirm('这条消息的编排尚未保存，放弃修改吗？'))return;
@@ -664,11 +684,21 @@ function setPerformanceAnimation(value: "inherit" | StoryStreamTokenAnimation) {
 function setInteractionEffect(value: "none" | StoryInteractionEffect) { performanceForm.interactionEffect = value; if (value === "none") performanceForm.interactionEmoji = "";else performanceForm.interactionReaction=INTERACTION_DEFAULT_REACTION[value]; }
 function setTokenDelay(index: number, value: number | null) { if (value == null || value === 0) delete performanceForm.tokenDelays[index]; else { performanceForm.tokenDelays[index] = value; performanceForm.streamEnabled = true; } }
 function savePerformance() { const message=editingPerformanceMessage.value;const id=message?.id;if(!message||!id)return;if(performanceForm.interactionEffect!=="none"&&performanceForm.interactionTargetId===message.characterId){showInteractionValidation(character(message.characterId)?.name||"发起角色");return} update((archive) => { const target = archive.document.messages.find((message) => message.id === id); if (!target) return; const tokenDelays = Object.fromEntries(Object.entries(performanceForm.tokenDelays).filter(([, value]) => value !== 0)); const performance = { ...(performanceForm.durationMs == null ? {} : { durationMs: performanceForm.durationMs }), ...(target.kind === "text" ? { stream: performanceForm.streamEnabled } : {}), ...(target.kind === "text" && performanceForm.tokenAnimation !== "inherit" ? { tokenAnimation: performanceForm.tokenAnimation } : {}), ...(performanceForm.screenEffect !== "none" ? { screenEffect: performanceForm.screenEffect, screenEffectColor: performanceForm.screenEffectColor,screenEffectDurationMs:performanceForm.screenEffectDurationMs,screenEffectSpeedPercent:performanceForm.screenEffectSpeedPercent,screenEffectRepeat:performanceForm.screenEffectRepeat } : {}), ...(performanceForm.interactionEffect !== "none" ? { interaction:{ effect:performanceForm.interactionEffect, ...(performanceForm.interactionTargetId?{targetCharacterId:performanceForm.interactionTargetId}:{}), emoji:performanceForm.interactionEmoji.trim() || undefined,reaction:performanceForm.interactionReaction } } : {}), ...(Object.keys(tokenDelays).length ? { tokenDelays } : {}), ...(target.kind === "text"&&performanceForm.tokenGroups.length?{tokenGroups:structuredClone(toRaw(performanceForm.tokenGroups))}:{}), ...(target.kind === "image" && performanceForm.imagePreviewEnabled ? { imagePreview: { openAfterMs: performanceForm.imageOpenAfterMs, durationMs: performanceForm.imageDurationMs } } : {}), ...(target.kind === "audio" && performanceForm.audioPlaybackEnabled ? { audioPlayback:{maxDurationMs:performanceForm.audioMaxDurationMs} } : {}), ...(target.replyToId && performanceForm.replyPreviewEnabled ? { replyPreview:{durationMs:performanceForm.replyPreviewDurationMs} } : {}) }; target.performance = Object.keys(performance).length ? performance : undefined;archive.document.characterStateEvents=archive.document.characterStateEvents.filter((event)=>event.afterMessageId!==id);if(performanceForm.characterState!=="unchanged"&&performanceForm.characterStateTargetId)archive.document.characterStateEvents.push({id:createStoryId("state"),characterId:performanceForm.characterStateTargetId,state:performanceForm.characterState,afterMessageId:id,label:performanceForm.characterStateLabel.trim()||undefined}); }); closePerformanceEditor(); }
-function saveStackedPerformance(advance=false){const message=editingPerformanceMessage.value;if(!message)return;commitActivePerformanceSegment();
+function saveStackedPerformance(advance=false){
+  const message=editingPerformanceMessage.value;
+  if(!message)return;
+  if(initialArrangement===arrangementSnapshot()){
+    finishArrangement(message.id,advance);
+    return
+  }
+  commitActivePerformanceSegment();
 const segments=messageEffectSegments({effects:performanceSegments.value.filter(segment=>segment.textAnimation||segment.screen||segment.interaction)}).slice(0,MAX_MESSAGE_EFFECT_SEGMENTS);
-for(const segment of segments){if(segment.interaction?.targetCharacterId===message.characterId){showInteractionValidation(character(message.characterId)?.name||"发起角色");return}}const messageDuration=performanceForm.durationMs??playbackDelay(message,storyDocument.value);const overflowing=segments.find(segment=>segment.delayMs+effectSegmentDuration(segment)>messageDuration);if(storyDocument.value.settings.autoplay&&overflowing){alert(`第 ${segments.indexOf(overflowing)+1} 段会在 ${overflowing.delayMs+effectSegmentDuration(overflowing)}ms 后结束，超过本条消息 ${messageDuration}ms 的总时长。请减少延迟、缩短特效，或增加消息时长。`);return}const id=message.id;update(archive=>{const target=archive.document.messages.find(item=>item.id===id);if(!target)return;const tokenDelays=Object.fromEntries(Object.entries(performanceForm.tokenDelays).filter(([,value])=>value!==0));const performance={...(target.performance||{})};clearLegacyMessageEffects(performance);performance.durationMs=performanceForm.durationMs??undefined;if(target.kind==="text")performance.stream=performanceForm.streamEnabled;else delete performance.stream;
+for(const segment of segments){if(segment.interaction?.targetCharacterId===message.characterId){showInteractionValidation(character(message.characterId)?.name||"发起角色");return}}const messageDuration=performanceForm.durationMs??playbackDelay(message,storyDocument.value);const overflowing=segments.find(segment=>segment.delayMs+effectSegmentDuration(segment)>messageDuration);if(storyDocument.value.settings.autoplay&&overflowing){alert(`第 ${segments.indexOf(overflowing)+1} 段会在 ${overflowing.delayMs+effectSegmentDuration(overflowing)}ms 后结束，超过本条消息 ${messageDuration}ms 的总时长。请减少延迟、缩短特效，或增加消息时长。`);return}const id=message.id;update(archive=>{const target=archive.document.messages.find(item=>item.id===id);if(!target)return;const tokenDelays=Object.fromEntries(Object.entries(performanceForm.tokenDelays).filter(([,value])=>value!==0));const performance={...(target.performance||{})};clearLegacyMessageEffects(performance);performance.durationMs=performanceForm.durationMs??undefined;if(target.kind==="text"&&(target.performance?.stream!==undefined||performanceForm.streamEnabled!==storyDocument.value.settings.streamEnabled))performance.stream=performanceForm.streamEnabled;else delete performance.stream;
 performance.effects=segments.length?segments:undefined;
 performance.tokenDelays=Object.keys(tokenDelays).length?tokenDelays:undefined;performance.tokenGroups=target.kind==="text"&&performanceForm.tokenGroups.length?structuredClone(toRaw(performanceForm.tokenGroups)):undefined;performance.imagePreview=target.kind==="image"&&performanceForm.imagePreviewEnabled?{openAfterMs:performanceForm.imageOpenAfterMs,durationMs:performanceForm.imageDurationMs}:undefined;performance.audioPlayback=target.kind==="audio"&&performanceForm.audioPlaybackEnabled?{maxDurationMs:performanceForm.audioMaxDurationMs}:undefined;performance.replyPreview=target.replyToId&&performanceForm.replyPreviewEnabled?{durationMs:performanceForm.replyPreviewDurationMs}:undefined;for(const key of Object.keys(performance) as Array<keyof typeof performance>)if(performance[key]===undefined)delete performance[key];target.performance=Object.keys(performance).length?performance:undefined;archive.document.characterStateEvents=archive.document.characterStateEvents.filter(event=>event.afterMessageId!==id);if(performanceForm.characterState!=="unchanged"&&performanceForm.characterStateTargetId)archive.document.characterStateEvents.push({id:createStoryId("state"),characterId:performanceForm.characterStateTargetId,state:performanceForm.characterState,afterMessageId:id,label:performanceForm.characterStateLabel.trim()||undefined})});
+  finishArrangement(id,advance)
+}
+function finishArrangement(id:string,advance:boolean){
   const next=advance?nextArrangement.value:undefined;
   if(!next){closePerformanceEditor();return}
   nextTick(()=>{
