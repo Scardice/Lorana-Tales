@@ -72,13 +72,13 @@ const assetUrl=assetUrls.resolve;
 function publishCompatibility(){window.dispatchEvent(new CustomEvent('lorana-story-compatibility',{detail:{legacyCompatible:legacyCompatible.value}}))}
 async function discardForLegacy(event:Event){const detail=(event as CustomEvent<{resolve:()=>void;reject:(error:unknown)=>void}>).detail;try{saveDraft.cancel();validateRaw.cancel();await deleteLocalStoryDraft(draftWorkspace.key);draftWorkspace.cleared();legacyCompatible.value=true;publishCompatibility();detail?.resolve()}catch(error){detail?.reject(error)}}
 const storyPlayer=ref<InstanceType<typeof StoryPlayer>>();
-const history=createEditHistory(applyArchive);
+const history=createEditHistory(applyArchive,()=>storyEditor.value?.stashEdit());
 provide(historyKey,history);
 function onChange(value:StoryArchive,replace=false){
   const before=archive.value;
   if(replace||before?.document.id!==value.document.id){
     history.reset();flushDraft();draftWorkspace.fork()
-  }else if(before)history.record(before,value,applyingRaw);
+  }else if(before&&!history.record(before,value,applyingRaw))return;
   applyArchive(value)
 }
 function applyArchive(value:StoryArchive){archive.value=value;assetUrls.prune();legacyCompatible.value=false;publishCompatibility();draftStatus.value="本机草稿待保存";saveDraft(value,++draftGeneration,draftWorkspace.key);if(rawOpen.value&&!applyingRaw){rawText.value=serializeStoryScript(value);rebuildRawMessagePositions()}}

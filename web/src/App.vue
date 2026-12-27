@@ -112,6 +112,7 @@ function syncVisualViewport() {
 	const viewport = window.visualViewport;
 	const keyboardOpen = !!viewport && window.innerHeight - viewport.height > 120;
 	const height = keyboardOpen ? viewport!.height : window.innerHeight;
+	document.documentElement.toggleAttribute("data-compact-view", height < 510 || keyboardOpen);
 	document.documentElement.style.setProperty("--studio-view-top", keyboardOpen ? Math.round(viewport!.offsetTop)+"px" : "0px");
 	document.documentElement.style.setProperty("--app-visual-height", `${Math.round(height)}px`);
 }
